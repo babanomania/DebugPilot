@@ -1,5 +1,22 @@
-import type { ExceptionTrigger, HttpTrigger, NetworkEntry } from "@debugpilot/shared";
+import type { ErrorTrigger, ExceptionTrigger, HttpTrigger, NetworkEntry } from "@debugpilot/shared";
 import type { ErrorTriggersConfig } from "./types.js";
+
+/**
+ * Lightweight signature used only for the consent-prompt debounce (PLAN.md §3.4) — not
+ * the dedup signature from CLAUDE.md §6 (that's a backend/agent concern in Phase 4).
+ */
+export function triggerSignature(trigger: ErrorTrigger): string {
+  switch (trigger.kind) {
+    case "http":
+      return `http:${trigger.normalizedEndpoint}:${trigger.status}`;
+    case "exception":
+      return `exception:${trigger.errorName}:${trigger.message}`;
+    case "boundary":
+      return `boundary:${trigger.errorName}:${trigger.message}`;
+    case "manual":
+      return `manual:${trigger.note ?? ""}`;
+  }
+}
 
 /**
  * A pure network entry -> trigger match, kept separate from the fetch/XHR patch so it's

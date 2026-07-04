@@ -16,5 +16,11 @@ export const env = {
   s3Region: required("S3_REGION", "us-east-1"),
   s3AccessKeyId: required("S3_ACCESS_KEY_ID", "debugpilot"),
   s3SecretAccessKey: required("S3_SECRET_ACCESS_KEY", "debugpilot-secret"),
-  s3Bucket: required("S3_BUCKET", "dp")
+  s3Bucket: required("S3_BUCKET", "debugpilot"),
+  redisUrl: required("REDIS_URL", "redis://localhost:6379"),
+  bodyLimitBytes: Number(process.env.BODY_LIMIT_BYTES ?? 2 * 1024 * 1024),
+  rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? 120),
+  rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS ?? 60_000),
+  orphanSweepIntervalMs: Number(process.env.ORPHAN_SWEEP_INTERVAL_MS ?? 5 * 60_000),
+  orphanMaxAgeMs: Number(process.env.ORPHAN_MAX_AGE_MS ?? 15 * 60_000)
 };

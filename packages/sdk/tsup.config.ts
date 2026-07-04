@@ -1,10 +1,10 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: { index: "src/index.ts", "upload/gzip.worker": "src/upload/gzip.worker.ts" },
   format: ["esm", "cjs"],
   dts: true,
   sourcemap: true,
   clean: true,
-  external: ["react", "rrweb"]
+  external: ["react", "react-dom", "rrweb"]
 });

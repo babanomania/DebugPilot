@@ -69,14 +69,26 @@ Both were only caught because the phase's acceptance criteria demanded an actual
 
 Goal: consented reports land in postgres + minio; declined reports leave zero trace.
 
-- [ ] 3.1 Consent prompt: default headless-styled component (shadow DOM to dodge host CSS), `promptComponent` override, `mode: "silent"` (metadata only, no replay, no prompt) and `mode: "manual"` (only `reportBug` triggers).
-- [ ] 3.2 Upload path: gzip replay events in a Web Worker (fflate); two-phase upload per CLAUDE.md §5 (`POST /v1/reports` → metadata row + pre-signed PUT → blob to minio → `POST /v1/reports/:id/complete`).
-- [ ] 3.3 Ingest: full `ReportSchema` validation, blob linking, orphan sweep for incomplete uploads (> 15 min), per-project rate limiting, payload size caps.
-- [ ] 3.4 Decline path: PendingReport destroyed, buffer resumes; telemetry counter only (no content). Debounce: same signature-ish trigger within N seconds doesn't re-prompt.
-- [ ] 3.5 `onReportCreated` callback + "report sent, id: X" toast in default UI.
-- [ ] 3.6 BullMQ producer: enqueue `triage` job on report completion.
+- [x] 3.1 Consent prompt: default headless-styled component (shadow DOM to dodge host CSS), `promptComponent` override, `mode: "silent"` (metadata only, no replay, no prompt) and `mode: "manual"` (only `reportBug` triggers).
+- [x] 3.2 Upload path: gzip replay events in a Web Worker (fflate); two-phase upload per CLAUDE.md §5 (`POST /v1/reports` → metadata row + pre-signed PUT → blob to minio → `POST /v1/reports/:id/complete`).
+- [x] 3.3 Ingest: full `ReportSchema` validation, blob linking, orphan sweep for incomplete uploads (> 15 min), per-project rate limiting, payload size caps.
+- [x] 3.4 Decline path: PendingReport destroyed, buffer resumes; telemetry counter only (no content). Debounce: same signature-ish trigger within N seconds doesn't re-prompt.
+- [x] 3.5 `onReportCreated` callback + "report sent, id: X" toast in default UI.
+- [x] 3.6 BullMQ producer: enqueue `triage` job on report completion.
 
 **Acceptance:** e2e: consent → report row + blob in minio + queued job; decline → no network calls containing session data (asserted via request interception), buffer resumes recording. Silent mode uploads metadata without replay blob and without prompting.
+
+**Status:** Fully verified live against real postgres/minio/redis for all three consent modes:
+- **prompt (default):** accept → `POST /v1/reports` (200) → gzip'd blob `PUT` to MinIO (200) → `POST /complete` (200) → report row `status: complete` with a real `replay_blob_key`/`replay_byte_size`, blob confirmed present in MinIO, and a matching BullMQ job in Redis (`bull:triage:<reportId>`). Decline → confirmed via full network-request audit that *zero* requests follow the decline click.
+- **silent:** no prompt shown, immediate metadata-only upload — DB row lands `status: complete`, `replay_blob_key: null`, `replay_byte_size: 0`, and the gzip worker is never even instantiated.
+- **manual:** an automatic `?bug=500` trigger froze locally (visible in the debug overlay) but produced zero network calls — confirmed no `/v1/reports` request follows.
+
+This phase's live verification (not just unit tests) caught three real bugs before they shipped, two of them pre-existing from earlier phases:
+1. **The AWS SDK v3 presigner signs a placeholder CRC32 checksum by default**, which a plain browser `fetch(..., {method:"PUT"})` doesn't send, so MinIO rejected every upload with 400. Fixed with `requestChecksumCalculation: "WHEN_REQUIRED"` on the S3Client ([storage.ts](apps/ingest/src/storage.ts)).
+2. **The `dp` MinIO bucket from Phase 0 never actually existed** — MinIO enforces S3's 3-character bucket-name minimum, so the Phase 0 bootstrap job's `mc mb -p local/dp` silently failed, and this went undetected because Phase 0's verification never exercised an actual blob PUT. Renamed the bucket to `debugpilot` everywhere (docker-compose, `.env.example`, `env.ts`) and, while there, removed the bootstrap's `mc anonymous set download` grant — replay blobs have no business being publicly readable.
+3. **A side effect (the upload call) was living inside a `setActivePrompt` state updater function**, which React 18 StrictMode intentionally double-invokes in dev to catch exactly this kind of impurity. Refactored `handleAcceptPrompt` to read-then-clear as two separate steps ([context.tsx](packages/sdk/src/context.tsx)).
+
+Not yet exercised live: `reportBug()`-triggered uploads in `manual` mode (the demo has no manual-trigger button wired up); relies on the same code path already proven for `prompt` mode.
 
 ---
 

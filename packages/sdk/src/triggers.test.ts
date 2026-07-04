@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NetworkEntry } from "@debugpilot/shared";
-import { matchNetworkTrigger } from "./triggers.js";
+import { matchNetworkTrigger, triggerSignature } from "./triggers.js";
 import { DEFAULT_ERROR_TRIGGERS } from "./types.js";
 
 function entry(overrides: Partial<NetworkEntry>): NetworkEntry {
@@ -53,5 +53,59 @@ describe("matchNetworkTrigger", () => {
       networkFailures: false
     });
     expect(trigger).toBeNull();
+  });
+});
+
+describe("triggerSignature", () => {
+  it("produces the same signature for two http triggers with the same endpoint+status", () => {
+    const a = triggerSignature({
+      kind: "http",
+      timestamp: 1,
+      networkEntryId: "e1",
+      status: 500,
+      normalizedEndpoint: "/policy/:id"
+    });
+    const b = triggerSignature({
+      kind: "http",
+      timestamp: 999,
+      networkEntryId: "e2",
+      status: 500,
+      normalizedEndpoint: "/policy/:id"
+    });
+    expect(a).toBe(b);
+  });
+
+  it("produces different signatures for different endpoints (negative case)", () => {
+    const a = triggerSignature({
+      kind: "http",
+      timestamp: 1,
+      networkEntryId: "e1",
+      status: 500,
+      normalizedEndpoint: "/policy/:id"
+    });
+    const b = triggerSignature({
+      kind: "http",
+      timestamp: 1,
+      networkEntryId: "e1",
+      status: 500,
+      normalizedEndpoint: "/claims/:id"
+    });
+    expect(a).not.toBe(b);
+  });
+
+  it("produces the same signature for two exception triggers with the same name+message", () => {
+    const a = triggerSignature({
+      kind: "exception",
+      timestamp: 1,
+      errorName: "TypeError",
+      message: "Cannot read properties of undefined"
+    });
+    const b = triggerSignature({
+      kind: "exception",
+      timestamp: 2,
+      errorName: "TypeError",
+      message: "Cannot read properties of undefined"
+    });
+    expect(a).toBe(b);
   });
 });

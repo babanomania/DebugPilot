@@ -33,6 +33,8 @@ export interface ErrorTriggersConfig {
 export interface DebugPilotProviderProps {
   projectKey: string;
   endpoint?: string;
+  /** Sent on every report (CLAUDE.md §5); powers the Phase 6 fix-verification loop. */
+  appVersion?: string;
   bufferSeconds?: number;
   capture?: CaptureConfig;
   masking?: MaskingConfig;
@@ -74,6 +76,10 @@ export const DEFAULT_ERROR_TRIGGERS: Required<ErrorTriggersConfig> = {
   unhandledExceptions: true,
   errorBoundaries: true
 };
+
+export const DEFAULT_CONSENT_MODE: ConsentMode = "prompt";
+/** Same signature-ish trigger within this window doesn't re-prompt (PLAN.md §3.4). */
+export const DEFAULT_PROMPT_DEBOUNCE_MS = 30_000;
 
 /**
  * The buffer frozen at trigger time. Not uploaded yet (Phase 3 adds consent + upload) —

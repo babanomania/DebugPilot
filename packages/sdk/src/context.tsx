@@ -20,10 +20,20 @@ import { ReplayBuffer } from "./replayBuffer.js";
 import { patchNetwork } from "./capture/network.js";
 import { patchConsole } from "./capture/console.js";
 import { patchBreadcrumbs } from "./capture/breadcrumbs.js";
-import { installGlobalErrorListeners, matchNetworkTrigger } from "./triggers.js";
+import { installGlobalErrorListeners, matchNetworkTrigger, triggerSignature } from "./triggers.js";
 import { buildEnvironment } from "./environment.js";
 import { DebugOverlay } from "./DebugOverlay.js";
-import { DEFAULT_BUFFER_SECONDS, DEFAULT_ERROR_TRIGGERS, DEFAULT_MAX_REPLAY_BYTES } from "./types.js";
+import { TriggerDebouncer } from "./debounce.js";
+import { uploadReport } from "./upload/uploadReport.js";
+import { DefaultConsentPrompt } from "./consent/DefaultConsentPrompt.js";
+import { ReportSentToast } from "./consent/ReportSentToast.js";
+import {
+  DEFAULT_BUFFER_SECONDS,
+  DEFAULT_CONSENT_MODE,
+  DEFAULT_ERROR_TRIGGERS,
+  DEFAULT_MAX_REPLAY_BYTES,
+  DEFAULT_PROMPT_DEBOUNCE_MS
+} from "./types.js";
 import type {
   DebugPilotContextValue,
   DebugPilotInternalContextValue,
@@ -59,14 +69,35 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
   const maskingConfigRef = useRef(resolveMaskingConfig(props.masking));
   maskingConfigRef.current = resolveMaskingConfig(props.masking);
 
+  const consentConfigRef = useRef({ mode: DEFAULT_CONSENT_MODE, ...props.consent });
+  consentConfigRef.current = { mode: DEFAULT_CONSENT_MODE, ...props.consent };
+
+  const uploadOptionsRef = useRef({
+    endpoint: props.endpoint,
+    projectKey: props.projectKey,
+    appVersion: props.appVersion,
+    onReportCreated: props.onReportCreated
+  });
+  uploadOptionsRef.current = {
+    endpoint: props.endpoint,
+    projectKey: props.projectKey,
+    appVersion: props.appVersion,
+    onReportCreated: props.onReportCreated
+  };
+
   const networkBufferRef = useRef<RingBuffer<NetworkEntry>>();
   const consoleBufferRef = useRef<RingBuffer<ConsoleEntry>>();
   const breadcrumbBufferRef = useRef<RingBuffer<Breadcrumb>>();
   const replayBufferRef = useRef<ReplayBuffer>();
+  const debouncerRef = useRef<TriggerDebouncer>();
   const userRef = useRef<DebugPilotUser | null>(null);
   const pendingReportsRef = useRef<PendingReport[]>([]);
+  /** Telemetry counter only — never sent with content (CLAUDE.md §3.4). */
+  const declinedCountRef = useRef(0);
   const [, forceTick] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [activePrompt, setActivePrompt] = useState<PendingReport | null>(null);
+  const [sentToastReportId, setSentToastReportId] = useState<string | null>(null);
 
   if (!networkBufferRef.current) {
     networkBufferRef.current = new RingBuffer<NetworkEntry>({ maxAgeMs: bufferSeconds * 1000 });
@@ -84,6 +115,9 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
       maskingConfig: maskingConfigRef.current
     });
   }
+  if (!debouncerRef.current) {
+    debouncerRef.current = new TriggerDebouncer(DEFAULT_PROMPT_DEBOUNCE_MS);
+  }
 
   const freeze = useCallback((trigger: ErrorTrigger): PendingReport => {
     const report: PendingReport = {
@@ -100,6 +134,64 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     forceTick((t) => t + 1);
     return report;
   }, []);
+
+  const doUpload = useCallback(async (report: PendingReport, metadataOnly: boolean) => {
+    const options = uploadOptionsRef.current;
+    if (!options.endpoint) {
+      console.warn("[DebugPilot] No `endpoint` configured — report was frozen locally but not uploaded.");
+      return;
+    }
+    try {
+      const reportId = await uploadReport(report, {
+        endpoint: options.endpoint,
+        projectKey: options.projectKey,
+        consentMode: consentConfigRef.current.mode ?? DEFAULT_CONSENT_MODE,
+        appVersion: options.appVersion,
+        userId: userRef.current?.id,
+        userCohort: userRef.current?.cohort,
+        metadataOnly
+      });
+      options.onReportCreated?.(reportId);
+      if (!consentConfigRef.current.promptComponent) {
+        setSentToastReportId(reportId);
+      }
+    } catch (err) {
+      console.warn("[DebugPilot] report upload failed:", err);
+    }
+  }, []);
+
+  /**
+   * Single entry point for every trigger (automatic or manual). Always freezes locally
+   * first (local state / debug overlay always reflect the latest trigger), then decides
+   * whether to prompt/auto-upload/do-nothing based on consent.mode (PLAN.md §3.1/§3.4):
+   * - "manual": automatic (non-reportBug) triggers stop here — no prompt, no upload.
+   * - "silent": uploads metadata immediately, no replay blob, no prompt.
+   * - "prompt" (default): shows the consent prompt (custom or default UI).
+   * A debounce window prevents re-prompting/re-uploading for the same signature-ish
+   * trigger firing repeatedly in a short window.
+   */
+  const processTrigger = useCallback(
+    (trigger: ErrorTrigger) => {
+      const report = freeze(trigger);
+      const mode = consentConfigRef.current.mode ?? DEFAULT_CONSENT_MODE;
+
+      if (mode === "manual" && trigger.kind !== "manual") {
+        return;
+      }
+
+      if (!debouncerRef.current!.shouldFire(triggerSignature(trigger))) {
+        return;
+      }
+
+      if (mode === "silent") {
+        void doUpload(report, true);
+        return;
+      }
+
+      setActivePrompt((current) => current ?? report);
+    },
+    [freeze, doUpload]
+  );
 
   useEffect(() => {
     if (paused) return undefined;
@@ -123,7 +215,7 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
             };
             networkBufferRef.current!.push(maskedEntry);
             const trigger = matchNetworkTrigger(maskedEntry, errorTriggersConfigRef.current);
-            if (trigger) freeze(trigger);
+            if (trigger) processTrigger(trigger);
           }
         })
       );
@@ -166,7 +258,7 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
               level: "error",
               args: [maskFreeText(message, maskingConfigRef.current)]
             });
-            freeze(trigger);
+            processTrigger(trigger);
           }
         })
       );
@@ -178,20 +270,36 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     }
 
     return () => cleanups.forEach((cleanup) => cleanup());
-  }, [paused, captureConfig.network, captureConfig.console, captureConfig.replay, freeze]);
+  }, [paused, captureConfig.network, captureConfig.console, captureConfig.replay, processTrigger]);
 
   const triggerBoundary = useCallback(
     (errorName: string, message: string, componentStack?: string) => {
       if (!errorTriggersConfigRef.current.errorBoundaries) return;
-      freeze({ kind: "boundary", timestamp: Date.now(), errorName, message, componentStack });
+      processTrigger({ kind: "boundary", timestamp: Date.now(), errorName, message, componentStack });
     },
-    [freeze]
+    [processTrigger]
   );
+
+  const handleAcceptPrompt = useCallback(() => {
+    // Read + clear as two separate steps rather than doing the upload inside the
+    // setActivePrompt updater — React 18 StrictMode intentionally double-invokes
+    // updater functions in dev to catch impure ones, which was double-firing the
+    // upload (and onReportCreated) for a single click.
+    if (activePrompt) void doUpload(activePrompt, false);
+    setActivePrompt(null);
+  }, [activePrompt, doUpload]);
+
+  const handleDeclinePrompt = useCallback(() => {
+    // Decline destroys the PendingReport and leaves zero trace: only a local counter
+    // increments, no network call of any kind is made (CLAUDE.md §3/§10).
+    declinedCountRef.current += 1;
+    setActivePrompt(null);
+  }, []);
 
   const contextValue = useMemo<DebugPilotContextValue>(
     () => ({
       reportBug: (note) => {
-        freeze({ kind: "manual", timestamp: Date.now(), note });
+        processTrigger({ kind: "manual", timestamp: Date.now(), note });
       },
       addBreadcrumb: (label, data) => {
         breadcrumbBufferRef.current!.push({
@@ -215,7 +323,7 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
       pause: () => setPaused(true),
       resume: () => setPaused(false)
     }),
-    [freeze]
+    [processTrigger]
   );
 
   const internalContextValue = useMemo<DebugPilotInternalContextValue>(
@@ -234,11 +342,23 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     []
   );
 
+  const PromptComponent = props.consent?.promptComponent;
+
   return (
     <DebugPilotContext.Provider value={contextValue}>
       <DebugPilotInternalContext.Provider value={internalContextValue}>
         {children}
         {props.debug ? <DebugOverlay getSnapshot={getDebugSnapshot} /> : null}
+        {activePrompt ? (
+          PromptComponent ? (
+            <PromptComponent onAccept={handleAcceptPrompt} onDecline={handleDeclinePrompt} />
+          ) : (
+            <DefaultConsentPrompt onAccept={handleAcceptPrompt} onDecline={handleDeclinePrompt} />
+          )
+        ) : null}
+        {sentToastReportId && !PromptComponent ? (
+          <ReportSentToast reportId={sentToastReportId} onDismiss={() => setSentToastReportId(null)} />
+        ) : null}
       </DebugPilotInternalContext.Provider>
     </DebugPilotContext.Provider>
   );

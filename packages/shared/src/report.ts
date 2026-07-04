@@ -5,7 +5,7 @@ import { ConsoleEntrySchema } from "./console.js";
 import { ErrorTriggerSchema } from "./trigger.js";
 
 export const ConsentSchema = z.object({
-  mode: z.enum(["prompt", "manual"]),
+  mode: z.enum(["prompt", "silent", "manual"]),
   grantedAt: z.string().datetime()
 });
 

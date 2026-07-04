@@ -22,20 +22,25 @@
     "size": "size-limit"
   },
   "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0"
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
   },
   "//rrweb": "Decided in CLAUDE.md's tech stack table (record-only, lazy-loaded). Dynamically imported in replayBuffer.ts and marked external in tsup.config.ts + size-limit's ignore list, so it never lands in dist/index.js or counts against the 30kB core budget — cost is paid by the consuming app's bundler only once replay capture actually starts.",
+  "//fflate": "Decided in CLAUDE.md's tech stack table (gzip in a Web Worker, never on the main thread). Only imported by upload/gzip.worker.ts, a separate tsup entry (dist/gzip.worker.js) — never imported by index.ts, so it doesn't land in the core bundle that size-limit measures. ~8kB min, paid by the worker chunk only when an upload actually happens.",
   "dependencies": {
     "@debugpilot/masking": "workspace:*",
     "@debugpilot/shared": "workspace:*",
+    "fflate": "^0.8.2",
     "rrweb": "^2.0.0-alpha.4"
   },
   "devDependencies": {
     "@rrweb/types": "^2.0.0-alpha.17",
     "@size-limit/preset-small-lib": "^11.1.6",
     "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
     "jsdom": "^25.0.1",
     "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "size-limit": "^11.1.6",
     "tsup": "^8.3.0",
     "typescript": "^5.6.3",
@@ -45,7 +50,7 @@
     {
       "path": "dist/index.js",
       "limit": "30 kB",
-      "ignore": ["react", "rrweb"]
+      "ignore": ["react", "react-dom", "rrweb"]
     }
   ]
 }

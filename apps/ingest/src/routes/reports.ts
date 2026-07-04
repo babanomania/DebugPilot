@@ -11,6 +11,7 @@ import { db } from "../db/client.js";
 import { reports } from "../db/schema.js";
 import { requireProjectKey } from "../auth.js";
 import { presignReplayUpload, replayBlobKey } from "../storage.js";
+import { enqueueTriageJob } from "../queue.js";
 
 export const reportRoutes: FastifyPluginAsync = async (fastify) => {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -91,10 +92,14 @@ export const reportRoutes: FastifyPluginAsync = async (fastify) => {
         .update(reports)
         .set({
           status: "complete",
-          replayBlobKey: replayBlobKey(id),
+          // Silent-mode (metadata-only) reports never get a blob uploaded — leave the
+          // key null rather than pointing at a MinIO object that doesn't exist.
+          replayBlobKey: replayByteSize > 0 ? replayBlobKey(id) : null,
           replayByteSize
         })
         .where(eq(reports.id, id));
+
+      await enqueueTriageJob(id);
 
       return reply.code(200).send({ ok: true });
     }

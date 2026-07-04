@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { DebugPilotErrorBoundary, DebugPilotProvider } from "@debugpilot/react";
 import type { ConsentMode } from "@debugpilot/react";
 import { App } from "./App";
+import "./index.css";
 
 const params = new URLSearchParams(window.location.search);
 const debug = params.get("debug") === "1";

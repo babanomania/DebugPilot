@@ -5,6 +5,9 @@ import { QuoteStep } from "./steps/QuoteStep";
 import { DetailsStep } from "./steps/DetailsStep";
 import { PaymentStep } from "./steps/PaymentStep";
 import { SubmitStep } from "./steps/SubmitStep";
+import { ProgressSteps } from "./components/ProgressSteps";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { Card } from "./components/ui";
 import type { DetailsData, PaymentData, QuoteData, WizardState } from "./types";
 
 const initialQuote: QuoteData = { vehicleMake: "", vehicleYear: "", coverageLevel: "standard" };
@@ -55,37 +58,59 @@ export function App() {
   }
 
   return (
-    <main>
-      <h1>DebugPilot Demo — Auto Insurance Quote</h1>
-      {bug && <p data-testid="bug-mode">Bug mode: {bug}</p>}
-      {step === "quote" && (
-        <QuoteStep quote={quote} onChange={setQuote} onNext={() => setStep("details")} />
-      )}
-      {step === "details" && (
-        <DetailsStep
-          details={details}
-          onChange={setDetails}
-          onNext={() => setStep("payment")}
-          onBack={() => setStep("quote")}
-        />
-      )}
-      {step === "payment" && (
-        <PaymentStep
-          payment={payment}
-          onChange={setPayment}
-          onNext={() => void handleSubmit()}
-          onBack={() => setStep("details")}
-          submitting={submitting}
-        />
-      )}
-      {step === "submit" && (
-        <SubmitStep
-          status={submitStatus}
-          policyId={policyId}
-          errorMessage={errorMessage}
-          onBack={() => setStep("payment")}
-        />
-      )}
+    <main className="flex min-h-screen flex-col items-center bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-10 dark:from-slate-950 dark:to-slate-900">
+      <div className="mb-8 flex w-full max-w-md items-center justify-between">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900 dark:text-white">DebugPilot Demo</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Auto Insurance Quote</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {bug && (
+            <span
+              data-testid="bug-mode"
+              className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+            >
+              Bug mode: {bug}
+            </span>
+          )}
+          <ThemeToggle />
+        </div>
+      </div>
+
+      <div className="mb-6 w-full max-w-md">
+        <ProgressSteps current={step} />
+      </div>
+
+      <Card>
+        {step === "quote" && (
+          <QuoteStep quote={quote} onChange={setQuote} onNext={() => setStep("details")} />
+        )}
+        {step === "details" && (
+          <DetailsStep
+            details={details}
+            onChange={setDetails}
+            onNext={() => setStep("payment")}
+            onBack={() => setStep("quote")}
+          />
+        )}
+        {step === "payment" && (
+          <PaymentStep
+            payment={payment}
+            onChange={setPayment}
+            onNext={() => void handleSubmit()}
+            onBack={() => setStep("details")}
+            submitting={submitting}
+          />
+        )}
+        {step === "submit" && (
+          <SubmitStep
+            status={submitStatus}
+            policyId={policyId}
+            errorMessage={errorMessage}
+            onBack={() => setStep("payment")}
+          />
+        )}
+      </Card>
     </main>
   );
 }

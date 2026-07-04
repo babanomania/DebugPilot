@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+/* Manual (class-based) dark mode instead of Tailwind's default media-query
+   variant, so the in-page theme toggle can override the system preference. */
+@custom-variant dark (&:where(.dark, .dark *));

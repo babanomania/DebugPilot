@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DebugPilot Demo — Insurance Quote</title>
+    <script>
+      // Set the theme class before first paint to avoid a light/dark flash.
+      (function () {
+        var stored = window.localStorage.getItem("dp-theme");
+        var dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

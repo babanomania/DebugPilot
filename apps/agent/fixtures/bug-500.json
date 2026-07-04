@@ -1,0 +1,40 @@
+{
+  "projectKey": "dp_live_demo123",
+  "sdkVersion": "0.0.0",
+  "appVersion": "1.0.0",
+  "createdAt": "2026-07-01T09:00:00.000Z",
+  "consent": { "mode": "prompt", "grantedAt": "2026-07-01T09:00:00.000Z" },
+  "trigger": {
+    "kind": "http",
+    "timestamp": 4200,
+    "networkEntryId": "aaaaaaaa-0500-4500-8500-500500500500",
+    "status": 500,
+    "normalizedEndpoint": "/api/submit"
+  },
+  "environment": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+    "viewport": { "width": 1280, "height": 800 },
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "breadcrumbs": [
+    { "id": "11110500-0500-4500-8500-500500500500", "timestamp": 1000, "label": "Clicked \"Continue\"", "kind": "click" },
+    { "id": "22220500-0500-4500-8500-500500500500", "timestamp": 2200, "label": "Clicked \"Continue\"", "kind": "click" },
+    { "id": "33330500-0500-4500-8500-500500500500", "timestamp": 3500, "label": "Clicked \"Submit application\"", "kind": "click" }
+  ],
+  "network": [
+    {
+      "id": "aaaaaaaa-0500-4500-8500-500500500500",
+      "timestamp": 3520,
+      "method": "POST",
+      "url": "http://localhost:5173/api/submit?bug=500",
+      "normalizedUrl": "/api/submit",
+      "status": 500,
+      "durationMs": 45,
+      "requestBody": "{\"quote\":{...},\"details\":{...},\"payment\":{...},\"referenceId\":\"123456789012\"}",
+      "responseBody": "{\"error\":\"internal_server_error\"}",
+      "failed": true
+    }
+  ],
+  "console": []
+}

@@ -1,0 +1,27 @@
+{
+  "projectKey": "dp_live_demo123",
+  "sdkVersion": "0.0.0",
+  "appVersion": "1.0.0",
+  "createdAt": "2026-07-01T09:20:00.000Z",
+  "consent": { "mode": "prompt", "grantedAt": "2026-07-01T09:20:00.000Z" },
+  "trigger": {
+    "kind": "exception",
+    "timestamp": 3600,
+    "errorName": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'zip')",
+    "stack": "TypeError: Cannot read properties of undefined (reading 'zip')\n    at handleSubmit (http://localhost:5173/src/App.tsx:39:44)\n    at onClick (http://localhost:5173/src/steps/PaymentStep.tsx:44:24)"
+  },
+  "environment": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+    "viewport": { "width": 1280, "height": 800 },
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "breadcrumbs": [
+    { "id": "11113ca5-3ca5-4ca5-8ca5-ca5ca5ca5ca5", "timestamp": 1000, "label": "Clicked \"Continue\"", "kind": "click" },
+    { "id": "22223ca5-3ca5-4ca5-8ca5-ca5ca5ca5ca5", "timestamp": 2200, "label": "Clicked \"Continue\"", "kind": "click" },
+    { "id": "33333ca5-3ca5-4ca5-8ca5-ca5ca5ca5ca5", "timestamp": 3590, "label": "Clicked \"Submit application\"", "kind": "click" }
+  ],
+  "network": [],
+  "console": []
+}

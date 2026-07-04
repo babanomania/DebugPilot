@@ -67,6 +67,13 @@ export const issues = pgTable("issues", {
   severity: text("severity"),
   fixVersion: text("fix_version"),
   regression: boolean("regression").notNull().default(false),
+  // Latest agent-pipeline output for this issue (CLAUDE.md §7 Reporter/ScriptGen).
+  // Overwritten on every re-run, not versioned per-report — the studio issue
+  // page always shows the pipeline's most recent read on the cluster.
+  summary: text("summary"),
+  reproSteps: jsonb("repro_steps"),
+  deterministicScript: text("deterministic_script"),
+  refinedScript: text("refined_script"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

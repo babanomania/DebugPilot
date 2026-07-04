@@ -75,7 +75,7 @@ debugpilot/
 | DB | Postgres 16 via Drizzle ORM | Migrations in `apps/ingest/drizzle/` |
 | Object storage | S3 API (MinIO locally) | Session blobs; DB stores metadata + pointers only |
 | Queue | BullMQ on Redis | `triage` queue: ingest → agent |
-| Agent | LangGraph JS, Anthropic API (`claude-sonnet-4-6` via env `DP_MODEL`) | Model id is config, never hardcoded in node logic |
+| Agent | LangGraph JS, OpenAI API (`gpt-4o` via env `DP_MODEL`) | Model id is config, never hardcoded in node logic. Switched from Anthropic 2026-07-04 at user request. |
 | Dashboard | Next.js (App Router) + Tailwind | Replay via `rrweb-player` |
 | Auth (v1) | Project API keys (SDK) + email magic-link (studio) | JWT/JWKS pluggability deferred, mirror Alpona's auth interface shape |
 | Tests | Vitest (unit), Playwright (e2e) | Masking engine requires ≥ 95% line coverage |

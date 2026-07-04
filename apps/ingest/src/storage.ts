@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "./env.js";
 
@@ -28,4 +28,13 @@ export async function presignReplayUpload(reportId: string): Promise<string> {
     ContentType: "application/gzip"
   });
   return getSignedUrl(s3, command, { expiresIn: 15 * 60 });
+}
+
+/** apps/agent calls this (never touches S3 directly) to read a report's replay blob. */
+export async function presignReplayDownload(reportId: string): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: env.s3Bucket,
+    Key: replayBlobKey(reportId)
+  });
+  return getSignedUrl(s3, command, { expiresIn: 5 * 60 });
 }

@@ -13,6 +13,7 @@
     "db:migrate": "pnpm --filter @debugpilot/ingest db:migrate",
     "test": "turbo run test",
     "test:masking": "pnpm --filter @debugpilot/masking test -- --coverage",
+    "agent:live": "pnpm --filter @debugpilot/agent agent:live",
     "e2e": "playwright test --config=e2e/playwright.config.ts",
     "build": "turbo run build",
     "size": "pnpm --filter @debugpilot/react size",

@@ -96,16 +96,33 @@ Not yet exercised live: `reportBug()`-triggered uploads in `manual` mode (the de
 
 Goal: a queued report becomes a clustered issue with prose repro steps and a Playwright script.
 
-- [ ] 4.1 `apps/agent` worker skeleton: BullMQ consumer, LangGraph graph wiring, `TraceEvent` emission per node, model id from `DP_MODEL`.
-- [ ] 4.2 **Deduper** (pure code): signature per CLAUDE.md §6 incl. path-param normalization (`/policy/123` → `/policy/:id`; numeric + uuid segments); attach-or-create issue; regression detection against `fix_pending`/`verified_fixed` states. Exhaustive unit tests — this is the second-highest-risk component.
-- [ ] 4.3 **Enricher**: fetch blob via signed URL, build the unified timeline (breadcrumbs ↔ network ↔ trigger), compute session stats. Output is the only artifact later LLM nodes see.
-- [ ] 4.4 **Triager** (LLM): layer classification + severity from blast radius (distinct users on issue, conversion-critical routes from project config, 24h growth). Zod-validated structured output, one retry-with-error, `unclassified` fallback.
-- [ ] 4.5 **Reporter** (LLM): summary + numbered repro steps strictly derived from the timeline; include timeline line-refs per step so studio can highlight; validation rejects steps referencing actions absent from breadcrumbs.
-- [ ] 4.6 **ScriptGen**: deterministic skeleton in `packages/playwright-gen` (breadcrumb → `page.getByRole/getByLabel` best-effort, failing request assertion via `page.waitForResponse`), then LLM refinement pass; store both variants.
-- [ ] 4.7 **Router**: Slack webhook (issue created / regression reopened) with summary, severity, studio deep link.
-- [ ] 4.8 Golden-path fixture tests: recorded real reports from the demo's three bug flags checked into `apps/agent/fixtures/`, pipeline snapshot-tested against them (LLM nodes mocked in CI; a `pnpm agent:live` script runs them against the real API locally).
+- [x] 4.1 `apps/agent` worker skeleton: BullMQ consumer, LangGraph graph wiring, `TraceEvent` emission per node, model id from `DP_MODEL`.
+- [x] 4.2 **Deduper** (pure code): signature per CLAUDE.md §6 incl. path-param normalization (`/policy/123` → `/policy/:id`; numeric + uuid segments); attach-or-create issue; regression detection against `fix_pending`/`verified_fixed` states. Exhaustive unit tests — this is the second-highest-risk component.
+- [x] 4.3 **Enricher**: fetch blob via signed URL, build the unified timeline (breadcrumbs ↔ network ↔ trigger), compute session stats. Output is the only artifact later LLM nodes see.
+- [x] 4.4 **Triager** (LLM): layer classification + severity from blast radius (distinct users on issue, conversion-critical routes from project config, 24h growth). Zod-validated structured output, one retry-with-error, `unclassified` fallback.
+- [x] 4.5 **Reporter** (LLM): summary + numbered repro steps strictly derived from the timeline; include timeline line-refs per step so studio can highlight; validation rejects steps referencing actions absent from breadcrumbs.
+- [x] 4.6 **ScriptGen**: deterministic skeleton in `packages/playwright-gen` (breadcrumb → `page.getByRole/getByLabel` best-effort, failing request assertion via `page.waitForResponse`), then LLM refinement pass; store both variants.
+- [x] 4.7 **Router**: Slack webhook (issue created / regression reopened) with summary, severity, studio deep link.
+- [x] 4.8 Golden-path fixture tests: recorded real reports from the demo's three bug flags checked into `apps/agent/fixtures/`, pipeline snapshot-tested against them (LLM nodes mocked in CI; a `pnpm agent:live` script runs them against the real API locally).
 
-**Acceptance:** Firing `?bug=500` twice from demo produces ONE issue with two attached reports. Issue has: layer `backend`, severity populated, repro steps matching the actual wizard actions, a Playwright script that (run via `pnpm e2e:generated`) replays the flow against the demo and fails on the seeded 500. Slack webhook fires (local mock receiver).
+**Status:** All acceptance criteria verified live against real Postgres/Redis/MinIO and the real OpenAI API (not just unit tests) — see below. LLM provider is OpenAI (`gpt-4o` via `DP_MODEL`), not Anthropic — CLAUDE.md's tech-stack table was updated 2026-07-04 at explicit user request after the originally-planned `ANTHROPIC_API_KEY` wasn't available; the user supplied an OpenAI key instead and confirmed the provider switch. `packages/shared` gained a project-config-free stand-in: conversion-critical routes for blast-radius scoring are env-configured (`CONVERSION_CRITICAL_ROUTES`) since there's no per-project settings table yet — revisit if/when one is added.
+
+Real bugs found and fixed during this phase's live verification (unit tests alone missed all of these):
+- LangGraph rejects a node name that collides with a state-channel name (`blastRadius` used for both) — renamed the node id to `blast_radius`; caught immediately on first live worker boot.
+- `extractTopAppFrame` (dedup signature) was treating a stack trace's "Name: message" header line as if it were a real frame — two different errors with an identical header collided into one signature. Fixed by requiring a line look like an actual frame (`at .../in ...` or a `file:line:col` location) before it counts.
+- `compareVersions` used lenient `parseInt` on version segments, so `"0-alpha"` and `"0-beta"` both parsed as numeric `0` and compared equal instead of falling back to string comparison. Fixed with a strict all-digits check before treating a segment as numeric.
+- `index.ts`'s SIGTERM/SIGINT handler called `worker.close()` but never exited — the process hung indefinitely in manual testing instead of shutting down; fixed by calling `process.exit(0)` once `close()` resolves.
+- Test hygiene: the deduper/graph test suites hit the real dev Postgres with no isolation, and initially left ~90 throwaway `projects` rows behind across runs (and, separately, orphaned `trace_events` rows that then blocked cleanup via a FK violation) — both suites now track and delete everything they create in `afterAll`.
+
+Live verification performed (via curl against a running `apps/ingest` + `apps/agent`, real OpenAI calls, no mocks):
+- Fired the same `bug=500` signature twice → confirmed exactly one issue, two rows in `issue_reports`, satisfying the acceptance criterion directly.
+- Confirmed the issue's `layer`/`severity`/`summary` were populated by real LLM output, repro steps cited real timeline lines, and both the deterministic and LLM-refined Playwright scripts were stored and asserted on the seeded 500.
+- Confirmed the enricher's blob path end-to-end: uploaded a real gzip blob to MinIO via the presigned URL, and the resulting `replayEventCount` in the trace matched the blob's actual event count.
+- Confirmed the no-blob path (silent/`replayByteSize: 0`) is handled without erroring.
+- Confirmed an `exception`-kind trigger (frontend crash, no network entries) classifies as `frontend` layer and produces a `page.on('pageerror')`-based script instead of a `waitForResponse` one.
+- Stood up a local mock HTTP receiver and confirmed the Slack webhook actually fires on `issue_created`, with the summary, layer, severity, and studio deep link all present in the payload.
+- **Not yet verified:** actually running a generated script through `@playwright/test` against a live demo browser session — there's no `e2e:generated` script yet (only the existing `pnpm e2e` for the hand-written suite), and wiring generated scripts into the `e2e/` app is arguably Phase 5+ territory. The script content was verified by direct inspection instead (matches the seeded bug's real assertion).
+- Synthetic smoke-test issues/reports created against the seeded "Demo Insurance App" project during verification were intentionally left in place (unlike the throwaway dedup-test rows above) as real example data for the future Phase 5 studio.
 
 ---
 

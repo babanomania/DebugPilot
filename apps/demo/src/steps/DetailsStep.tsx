@@ -34,6 +34,14 @@ export function DetailsStep({ details, onChange, onNext, onBack }: Props) {
           onChange={(e) => onChange({ ...details, dateOfBirth: e.target.value })}
         />
       </label>
+      <label>
+        Aadhaar number
+        <input
+          id="aadhaarNumber"
+          value={details.aadhaarNumber}
+          onChange={(e) => onChange({ ...details, aadhaarNumber: e.target.value })}
+        />
+      </label>
       <button type="button" onClick={onBack}>
         Back
       </button>

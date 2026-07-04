@@ -8,6 +8,13 @@ import {
   useState
 } from "react";
 import type { Breadcrumb, ConsoleEntry, ErrorTrigger, NetworkEntry } from "@debugpilot/shared";
+import {
+  guardUserPII,
+  maskFreeText,
+  maskJsonText,
+  maskStructuredValue,
+  resolveMaskingConfig
+} from "@debugpilot/masking";
 import { RingBuffer } from "./ringBuffer.js";
 import { ReplayBuffer } from "./replayBuffer.js";
 import { patchNetwork } from "./capture/network.js";
@@ -49,6 +56,9 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
   const errorTriggersConfigRef = useRef({ ...DEFAULT_ERROR_TRIGGERS, ...props.errorTriggers });
   errorTriggersConfigRef.current = { ...DEFAULT_ERROR_TRIGGERS, ...props.errorTriggers };
 
+  const maskingConfigRef = useRef(resolveMaskingConfig(props.masking));
+  maskingConfigRef.current = resolveMaskingConfig(props.masking);
+
   const networkBufferRef = useRef<RingBuffer<NetworkEntry>>();
   const consoleBufferRef = useRef<RingBuffer<ConsoleEntry>>();
   const breadcrumbBufferRef = useRef<RingBuffer<Breadcrumb>>();
@@ -68,7 +78,11 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     breadcrumbBufferRef.current = new RingBuffer<Breadcrumb>({ maxAgeMs: bufferSeconds * 1000 });
   }
   if (!replayBufferRef.current) {
-    replayBufferRef.current = new ReplayBuffer({ bufferSeconds, maxBytes: DEFAULT_MAX_REPLAY_BYTES });
+    replayBufferRef.current = new ReplayBuffer({
+      bufferSeconds,
+      maxBytes: DEFAULT_MAX_REPLAY_BYTES,
+      maskingConfig: maskingConfigRef.current
+    });
   }
 
   const freeze = useCallback((trigger: ErrorTrigger): PendingReport => {
@@ -96,8 +110,19 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
       cleanups.push(
         patchNetwork({
           onEntry: (entry) => {
-            networkBufferRef.current!.push(entry);
-            const trigger = matchNetworkTrigger(entry, errorTriggersConfigRef.current);
+            const maskedEntry: NetworkEntry = {
+              ...entry,
+              requestBody:
+                entry.requestBody !== null
+                  ? maskJsonText(entry.requestBody, maskingConfigRef.current)
+                  : null,
+              responseBody:
+                entry.responseBody !== null
+                  ? maskJsonText(entry.responseBody, maskingConfigRef.current)
+                  : null
+            };
+            networkBufferRef.current!.push(maskedEntry);
+            const trigger = matchNetworkTrigger(maskedEntry, errorTriggersConfigRef.current);
             if (trigger) freeze(trigger);
           }
         })
@@ -105,11 +130,30 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     }
 
     if (captureConfig.console) {
-      cleanups.push(patchConsole({ onEntry: (entry) => consoleBufferRef.current!.push(entry) }));
+      cleanups.push(
+        patchConsole({
+          onEntry: (entry) => {
+            consoleBufferRef.current!.push({
+              ...entry,
+              args: entry.args.map((arg) => maskFreeText(arg, maskingConfigRef.current))
+            });
+          }
+        })
+      );
     }
 
     cleanups.push(
-      patchBreadcrumbs({ onBreadcrumb: (crumb) => breadcrumbBufferRef.current!.push(crumb) })
+      patchBreadcrumbs({
+        onBreadcrumb: (crumb) => {
+          breadcrumbBufferRef.current!.push({
+            ...crumb,
+            label: maskFreeText(crumb.label, maskingConfigRef.current),
+            data: crumb.data
+              ? (maskStructuredValue(crumb.data, maskingConfigRef.current) as Record<string, unknown>)
+              : crumb.data
+          });
+        }
+      })
     );
 
     if (errorTriggersConfigRef.current.unhandledExceptions) {
@@ -120,7 +164,7 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
               id: crypto.randomUUID(),
               timestamp: Date.now(),
               level: "error",
-              args: [message]
+              args: [maskFreeText(message, maskingConfigRef.current)]
             });
             freeze(trigger);
           }
@@ -153,15 +197,20 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
         breadcrumbBufferRef.current!.push({
           id: crypto.randomUUID(),
           timestamp: Date.now(),
-          label,
+          label: maskFreeText(label, maskingConfigRef.current),
           kind: "manual",
-          data
+          data: data ? (maskStructuredValue(data, maskingConfigRef.current) as Record<string, unknown>) : data
         });
       },
       setUser: (user) => {
-        // PII guard (dev-warn + drop email/name/phone keys without allowPII) lands in
-        // Phase 2.5 (packages/masking) — this just stores the pseudonymous id for now.
-        userRef.current = user;
+        const { sanitized, droppedKeys } = guardUserPII(user);
+        if (droppedKeys.length > 0) {
+          console.warn(
+            `[DebugPilot] setUser(): dropped PII-like key(s) [${droppedKeys.join(", ")}]. ` +
+              "Pass { allowPII: true } to keep them."
+          );
+        }
+        userRef.current = sanitized as DebugPilotUser;
       },
       pause: () => setPaused(true),
       resume: () => setPaused(false)

@@ -8,7 +8,7 @@ export interface SubmitResult {
 const CLIENT_TIMEOUT_MS = 5_000;
 
 export async function submitApplication(
-  data: Pick<WizardState, "quote" | "details" | "payment">,
+  data: Pick<WizardState, "quote" | "details" | "payment"> & { referenceId: string },
   bug: BugMode
 ): Promise<SubmitResult> {
   const controller = new AbortController();

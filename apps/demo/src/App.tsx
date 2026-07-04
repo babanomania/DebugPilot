@@ -8,7 +8,10 @@ import { SubmitStep } from "./steps/SubmitStep";
 import type { DetailsData, PaymentData, QuoteData, WizardState } from "./types";
 
 const initialQuote: QuoteData = { vehicleMake: "", vehicleYear: "", coverageLevel: "standard" };
-const initialDetails: DetailsData = { fullName: "", email: "", dateOfBirth: "" };
+const initialDetails: DetailsData = { fullName: "", email: "", dateOfBirth: "", aadhaarNumber: "" };
+// Deliberate negative case for the masking engine's Aadhaar/card detectors (PLAN.md §2.6):
+// 12 digits, but fails the Verhoeff checksum, so it must remain visible in the buffer.
+const NON_SECRET_REFERENCE_ID = "123456789012";
 const initialPayment: PaymentData = { cardNumber: "", expiry: "", cvv: "" };
 
 const bug = getBugMode();
@@ -37,7 +40,10 @@ export function App() {
     }
 
     try {
-      const result = await submitApplication({ quote, details, payment }, bug);
+      const result = await submitApplication(
+        { quote, details, payment, referenceId: NON_SECRET_REFERENCE_ID },
+        bug
+      );
       setSubmitStatus("success");
       setPolicyId(result.policyId);
     } catch (err) {

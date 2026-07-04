@@ -1,15 +1,9 @@
 import type { ComponentType, ReactNode } from "react";
 import type { Breadcrumb, ConsoleEntry, Environment, ErrorTrigger, NetworkEntry } from "@debugpilot/shared";
+import type { MaskingConfig, MaskingMode } from "@debugpilot/masking";
 import type { eventWithTime } from "@rrweb/types";
 
-export type MaskingMode = "smart" | "strict" | "off";
-
-export interface MaskingConfig {
-  mode?: MaskingMode;
-  maskSelectors?: string[];
-  allowSelectors?: string[];
-  patterns?: "in";
-}
+export type { MaskingConfig, MaskingMode };
 
 export type ConsentMode = "prompt" | "silent" | "manual";
 
@@ -53,6 +47,8 @@ export interface DebugPilotProviderProps {
 export interface DebugPilotUser {
   id: string;
   cohort?: string;
+  /** Explicitly opt back in to email/name/phone keys the PII guard would otherwise drop. */
+  allowPII?: boolean;
   [key: string]: unknown;
 }
 

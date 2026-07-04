@@ -46,14 +46,22 @@ Goal: the demo app maintains a rolling buffer and detects errors; everything obs
 
 Goal: sensitive data never enters the buffer. Highest-risk component — test-first.
 
-- [ ] 2.1 `packages/masking` core: rule engine (unconditional rules, selector rules, attribute/label heuristics, value-shape detectors) with pure-TS core + DOM adapter, per CLAUDE.md §8.
-- [ ] 2.2 Value-shape detectors: Luhn card sequences, email, JWT, plus `patterns: "in"` pack (Aadhaar with Verhoeff, PAN, IFSC, IN mobile). Positive + negative tests per heuristic (≥ 95% line coverage gate wired to `pnpm test:masking`).
-- [ ] 2.3 Wire into rrweb `maskTextFn`/`maskInputFn`/`blockSelector`; wire into network body and breadcrumb-data sanitization pre-buffer.
-- [ ] 2.4 `strict` mode: all text masked, structure/interactions preserved. `smart` default. Document that password/payment masking cannot be disabled.
-- [ ] 2.5 `setUser` PII guard (dev-warn + drop email/name/phone keys without `allowPII`).
-- [ ] 2.6 Demo: payment step with card/CVV fields + a profile field with a fake Aadhaar; add an "unmasked leak" e2e assertion that greps the frozen buffer for seeded secrets.
+- [x] 2.1 `packages/masking` core: rule engine (unconditional rules, selector rules, attribute/label heuristics, value-shape detectors) with pure-TS core + DOM adapter, per CLAUDE.md §8.
+- [x] 2.2 Value-shape detectors: Luhn card sequences, email, JWT, plus `patterns: "in"` pack (Aadhaar with Verhoeff, PAN, IFSC, IN mobile). Positive + negative tests per heuristic (≥ 95% line coverage gate wired to `pnpm test:masking`).
+- [x] 2.3 Wire into rrweb `maskTextFn`/`maskInputFn`/`blockSelector`; wire into network body (key-aware JSON masking, not just shape-scanning) and breadcrumb-data sanitization pre-buffer.
+- [x] 2.4 `strict` mode: all text masked, structure/interactions preserved. `smart` default. Document that password/payment masking cannot be disabled.
+- [x] 2.5 `setUser` PII guard (dev-warn + drop email/name/phone keys without `allowPII`).
+- [x] 2.6 Demo: payment step with card/CVV fields + a profile field with a fake Aadhaar; add an "unmasked leak" e2e assertion that greps the frozen buffer for seeded secrets.
 
 **Acceptance:** e2e test types seeded secrets into demo, triggers `?bug=500`, and asserts zero occurrences of any secret in the serialized PendingReport (replay events, network bodies, breadcrumbs, console). A 12-digit non-Verhoeff order id remains visible (negative case). Coverage gate passes.
+
+**Status:** `e2e/masking.spec.ts` passes against the live demo: seeded card (`4111111111111111`), a Verhoeff-valid Aadhaar, and a CVV are all absent from the serialized `PendingReport`; the non-Verhoeff 12-digit reference id remains visible. 106 unit tests pass in `packages/masking` at 98.49% line coverage (gate is 95%). Luhn and Verhoeff were cross-checked against known test vectors (Visa/Mastercard/Amex test PANs; Wikipedia's `236` → check digit `3` example). SDK core is still well under budget (6.38 kB brotli / 30 kB limit) since masking's pure-TS core adds only ~9 kB raw.
+
+Manual browser verification (not the automated e2e test) caught two real bugs before they shipped:
+1. **rrweb's own masking gates default to password-only.** `maskTextFn`/`maskInputFn` are only invoked for nodes already matching rrweb's internal `maskTextSelector`/`maskInputOptions` — by default, that's password inputs only. A plain Aadhaar `<input>` was recorded unmasked in the replay stream because rrweb never even called our function for it. Fixed by setting `maskTextSelector: "*"` and `maskAllInputs: true` so our own rule engine gets to decide on every node ([replayBuffer.ts](packages/sdk/src/replayBuffer.ts)).
+2. **Shapeless secrets (CVV) survive pure value-shape scanning.** A 3-digit CVV has no checksum or format to detect — `maskFreeText`'s regex-based scanning legitimately can't find it in a serialized JSON blob. Fixed by adding `maskJsonText`/`maskStructuredValue` ([engine.ts](packages/masking/src/engine.ts)), which parses network bodies as JSON and also checks the *key name* (e.g. `"cvv"`) against the attribute heuristic, not just the value's shape.
+
+Both were only caught because the phase's acceptance criteria demanded an actual seeded-secret browser check rather than trusting unit tests of the masking rules in isolation.
 
 ---
 

@@ -11,6 +11,7 @@ createRoot(document.getElementById("root")!).render(
       projectKey="dp_live_demo123"
       bufferSeconds={120}
       debug={debug}
+      masking={{ mode: "smart", patterns: "in" }}
       errorTriggers={{
         httpStatuses: [500, 502, 503, 504],
         networkFailures: true,

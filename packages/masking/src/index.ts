@@ -1,2 +1,8 @@
-// Rule engine implementation lands in Phase 2 (see PLAN.md §2).
-export const MASKING_PACKAGE_VERSION = "0.0.0";
+export * from "./types.js";
+export * from "./maskToken.js";
+export * from "./luhn.js";
+export * from "./verhoeff.js";
+export * from "./engine.js";
+export * from "./fieldRules.js";
+export { getActiveDetectors } from "./patterns/index.js";
+export * from "./piiGuard.js";

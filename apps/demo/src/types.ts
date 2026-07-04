@@ -8,6 +8,7 @@ export interface DetailsData {
   fullName: string;
   email: string;
   dateOfBirth: string;
+  aadhaarNumber: string;
 }
 
 export interface PaymentData {

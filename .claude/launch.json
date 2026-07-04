@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@debugpilot/demo", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "ingest",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@debugpilot/ingest", "dev"],
+      "port": 4000
+    }
+  ]
+}

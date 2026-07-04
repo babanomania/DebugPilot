@@ -1,0 +1,146 @@
+# PLAN.md — DebugPilot Implementation Plan
+
+Read CLAUDE.md first. Work phases in order. Check boxes as acceptance criteria pass. Each phase ends with the demo app exercising the new capability end-to-end.
+
+**v1 scope reminder:** SDK + rolling consent buffer + client-side masked replay + AI repro steps (prose + Playwright skeleton) for API errors, viewable in studio, with Slack routing and fix verification. Everything else is later.
+
+---
+
+## Phase 0 — Monorepo scaffold & local infra
+
+Goal: `pnpm dev` boots everything; a request flows demo → ingest → postgres.
+
+- [x] 0.1 Init pnpm workspace + Turborepo with the layout from CLAUDE.md §2 (empty packages with tsconfig, eslint flat config, vitest wired).
+- [x] 0.2 `infra/docker-compose.yml`: postgres:16, redis:7, minio (+ console), with healthchecks and a `dp` bucket bootstrap job. Verified: all three containers healthy, bootstrap job created the `dp` bucket.
+- [x] 0.3 `packages/shared`: zod schemas for the wire protocol (CLAUDE.md §5) — `ReportSchema`, `Breadcrumb`, `NetworkEntry`, `ConsoleEntry`, `ErrorTrigger` union. Export inferred types.
+- [x] 0.4 `apps/ingest`: Fastify skeleton with zod type-provider, `/healthz`, project-key auth middleware (keys seeded via drizzle seed script), drizzle setup + initial migration: `projects`, `reports`, `issues`, `issue_reports`, `trace_events` tables. Auth guard unit-tested with a mocked DB, and end-to-end verified against a live Postgres (see status note).
+- [x] 0.5 `apps/demo`: Vite React insurance flow (quote → details → payment → submit) with a mock API (Vite dev-server middleware, in lieu of msw/express) supporting `?bug=500|timeout|crash` seeded failures.
+- [x] 0.6 Root scripts from CLAUDE.md §9; CI workflow: install, lint, typecheck, build, test, size-limit.
+
+**Acceptance:** `docker compose up -d && pnpm dev` runs clean; `curl` a stub `POST /v1/reports` with a valid key → 200 + row in `reports`; invalid key → 401. Demo app renders all four steps and `?bug=500` makes the submit call fail.
+
+**Status: fully verified.** `docker compose -f infra/docker-compose.yml up -d` brings up postgres/redis/minio, all healthy; `pnpm db:migrate` + `pnpm --filter @debugpilot/ingest db:seed` provision the schema and a demo project key. Curl against the running ingest server confirms: valid key + valid body → 200 with `{reportId, replayUploadUrl}` and a matching row in `reports` (`status: pending_blob`); schema-valid body with an unregistered key → 401 `invalid_project_key`. Demo app verified live in-browser: all four wizard steps render, `?bug=500` fails the submit call end-to-end with no console errors. `pnpm dev` (turbo, all 8 packages) boots cleanly and ingest/demo/studio all respond — this required one fix: `turbo.json`'s `dev` task needed `dependsOn: ["^build"]`, otherwise `apps/ingest`'s `tsx watch` crashed on startup racing against `packages/shared`'s first `tsup` build. `pnpm build`/`test`/`typecheck`/`lint` all green across all 8 workspace packages.
+
+---
+
+## Phase 1 — SDK core: buffer, capture, triggers (no upload yet)
+
+Goal: the demo app maintains a rolling buffer and detects errors; everything observable via a debug overlay. Nothing leaves the browser.
+
+- [ ] 1.1 `packages/sdk` scaffold with tsup, ESM/CJS builds, size-limit config (30 kB core budget).
+- [ ] 1.2 `DebugPilotProvider` + context + `useDebugPilot` with the exact public surface in CLAUDE.md §4 (upload-dependent options may no-op for now).
+- [ ] 1.3 Circular replay buffer: lazy-load rrweb record; retain events for `bufferSeconds` with 5 MB cap; eviction drops to the previous full-snapshot boundary; request a fresh full snapshot when the buffer would otherwise start mid-stream.
+- [ ] 1.4 Network capture: fetch + XHR patch (axios rides on these) recording method, normalized URL, status, duration, truncated req/res bodies (16 kB) into a ring buffer. Patch must be idempotent and unwrappable (`pause`/`resume`).
+- [ ] 1.5 Console capture ring (log/warn/error, arg serialization with depth/size limits) + unhandled rejection listener.
+- [ ] 1.6 Breadcrumbs: auto (clicks with accessible-name extraction, route changes via history patch + popstate, form submits) + manual `addBreadcrumb`.
+- [ ] 1.7 Error triggers per config: HTTP status list, network failure, `window.onerror`/`unhandledrejection`, `DebugPilotErrorBoundary` component capturing React component stacks. Trigger freezes buffer into an immutable `PendingReport`.
+- [ ] 1.8 Dev-only debug overlay (`debug: true`) showing buffer size, event counts, last breadcrumbs, trigger log — this is the phase's verification tool.
+
+**Acceptance:** In demo with `?bug=500`, submitting freezes a PendingReport containing: rrweb events spanning ≤ bufferSeconds, the failing network entry plus preceding calls, breadcrumbs for each wizard step, correct trigger discriminant. Buffer memory stays under cap during a 10-minute soak (scripted). Unit tests: buffer eviction, fetch patch idempotency, breadcrumb accessible-name extraction.
+
+---
+
+## Phase 2 — Masking engine
+
+Goal: sensitive data never enters the buffer. Highest-risk component — test-first.
+
+- [ ] 2.1 `packages/masking` core: rule engine (unconditional rules, selector rules, attribute/label heuristics, value-shape detectors) with pure-TS core + DOM adapter, per CLAUDE.md §8.
+- [ ] 2.2 Value-shape detectors: Luhn card sequences, email, JWT, plus `patterns: "in"` pack (Aadhaar with Verhoeff, PAN, IFSC, IN mobile). Positive + negative tests per heuristic (≥ 95% line coverage gate wired to `pnpm test:masking`).
+- [ ] 2.3 Wire into rrweb `maskTextFn`/`maskInputFn`/`blockSelector`; wire into network body and breadcrumb-data sanitization pre-buffer.
+- [ ] 2.4 `strict` mode: all text masked, structure/interactions preserved. `smart` default. Document that password/payment masking cannot be disabled.
+- [ ] 2.5 `setUser` PII guard (dev-warn + drop email/name/phone keys without `allowPII`).
+- [ ] 2.6 Demo: payment step with card/CVV fields + a profile field with a fake Aadhaar; add an "unmasked leak" e2e assertion that greps the frozen buffer for seeded secrets.
+
+**Acceptance:** e2e test types seeded secrets into demo, triggers `?bug=500`, and asserts zero occurrences of any secret in the serialized PendingReport (replay events, network bodies, breadcrumbs, console). A 12-digit non-Verhoeff order id remains visible (negative case). Coverage gate passes.
+
+---
+
+## Phase 3 — Consent & upload
+
+Goal: consented reports land in postgres + minio; declined reports leave zero trace.
+
+- [ ] 3.1 Consent prompt: default headless-styled component (shadow DOM to dodge host CSS), `promptComponent` override, `mode: "silent"` (metadata only, no replay, no prompt) and `mode: "manual"` (only `reportBug` triggers).
+- [ ] 3.2 Upload path: gzip replay events in a Web Worker (fflate); two-phase upload per CLAUDE.md §5 (`POST /v1/reports` → metadata row + pre-signed PUT → blob to minio → `POST /v1/reports/:id/complete`).
+- [ ] 3.3 Ingest: full `ReportSchema` validation, blob linking, orphan sweep for incomplete uploads (> 15 min), per-project rate limiting, payload size caps.
+- [ ] 3.4 Decline path: PendingReport destroyed, buffer resumes; telemetry counter only (no content). Debounce: same signature-ish trigger within N seconds doesn't re-prompt.
+- [ ] 3.5 `onReportCreated` callback + "report sent, id: X" toast in default UI.
+- [ ] 3.6 BullMQ producer: enqueue `triage` job on report completion.
+
+**Acceptance:** e2e: consent → report row + blob in minio + queued job; decline → no network calls containing session data (asserted via request interception), buffer resumes recording. Silent mode uploads metadata without replay blob and without prompting.
+
+---
+
+## Phase 4 — Agent pipeline: dedup, triage, repro, script
+
+Goal: a queued report becomes a clustered issue with prose repro steps and a Playwright script.
+
+- [ ] 4.1 `apps/agent` worker skeleton: BullMQ consumer, LangGraph graph wiring, `TraceEvent` emission per node, model id from `DP_MODEL`.
+- [ ] 4.2 **Deduper** (pure code): signature per CLAUDE.md §6 incl. path-param normalization (`/policy/123` → `/policy/:id`; numeric + uuid segments); attach-or-create issue; regression detection against `fix_pending`/`verified_fixed` states. Exhaustive unit tests — this is the second-highest-risk component.
+- [ ] 4.3 **Enricher**: fetch blob via signed URL, build the unified timeline (breadcrumbs ↔ network ↔ trigger), compute session stats. Output is the only artifact later LLM nodes see.
+- [ ] 4.4 **Triager** (LLM): layer classification + severity from blast radius (distinct users on issue, conversion-critical routes from project config, 24h growth). Zod-validated structured output, one retry-with-error, `unclassified` fallback.
+- [ ] 4.5 **Reporter** (LLM): summary + numbered repro steps strictly derived from the timeline; include timeline line-refs per step so studio can highlight; validation rejects steps referencing actions absent from breadcrumbs.
+- [ ] 4.6 **ScriptGen**: deterministic skeleton in `packages/playwright-gen` (breadcrumb → `page.getByRole/getByLabel` best-effort, failing request assertion via `page.waitForResponse`), then LLM refinement pass; store both variants.
+- [ ] 4.7 **Router**: Slack webhook (issue created / regression reopened) with summary, severity, studio deep link.
+- [ ] 4.8 Golden-path fixture tests: recorded real reports from the demo's three bug flags checked into `apps/agent/fixtures/`, pipeline snapshot-tested against them (LLM nodes mocked in CI; a `pnpm agent:live` script runs them against the real API locally).
+
+**Acceptance:** Firing `?bug=500` twice from demo produces ONE issue with two attached reports. Issue has: layer `backend`, severity populated, repro steps matching the actual wizard actions, a Playwright script that (run via `pnpm e2e:generated`) replays the flow against the demo and fails on the seeded 500. Slack webhook fires (local mock receiver).
+
+---
+
+## Phase 5 — Studio (dashboard)
+
+Goal: a dev can go from Slack link → watch the masked replay → copy the script.
+
+- [ ] 5.1 Next.js app scaffold, magic-link auth (dev: console-logged link), project switcher.
+- [ ] 5.2 Issues list: state, severity, layer, user count, sparkline of report frequency, regression badge. Filters by state/layer/severity.
+- [ ] 5.3 Issue detail: AI summary, repro steps with timeline highlighting, script viewer (refined ⇄ deterministic toggle, copy button), pipeline trace (per-node status/duration), attached reports list.
+- [ ] 5.4 Replay viewer: `rrweb-player` with the unified timeline as a scrubber track — breadcrumbs, network calls, and the trigger marked; clicking a repro step seeks the player.
+- [ ] 5.5 State transitions UI: mark `fix_pending` with a version input; reopen/verified badges render from agent-driven transitions.
+- [ ] 5.6 Project settings: API keys, conversion-critical routes, Slack webhook URL, verification thresholds (N sessions / window).
+
+**Acceptance:** e2e: seeded issue → open studio → replay plays masked session, seeking via repro step works → mark `fix_pending("1.1.0")` persists. Lighthouse perf on issues list ≥ 85 locally.
+
+---
+
+## Phase 6 — Fix verification loop
+
+Goal: the differentiator — issues close themselves honestly.
+
+- [ ] 6.1 SDK sends `appVersion` on every report (already in schema); ingest also accepts lightweight `POST /v1/heartbeat` session pings (version + project, no content) so verification has traffic denominators without requiring errors.
+- [ ] 6.2 Verification cron in `apps/agent`: per CLAUDE.md §6 rule — ≥ N sessions on ≥ fixVersion over ≥ 72h with zero signature matches → `verified_fixed`; any match → `reopened` + regression flag + Slack notification with the new report attached.
+- [ ] 6.3 Version comparison: semver when parseable, else lexicographic with a project-level override hook. Unit-test the ugly cases (`2.4.10` vs `2.4.9`, build hashes).
+- [ ] 6.4 Studio: verification progress on `fix_pending` issues ("31/50 sessions on ≥ 1.1.0, 0 recurrences, 41h elapsed").
+- [ ] 6.5 Demo support: version switcher in demo app (`?v=1.1.0&bug=none`) to simulate a fixed deployment; e2e drives the full loop with shortened thresholds via test config.
+
+**Acceptance:** e2e (thresholds N=3, window=0 for test): create issue on v1.0.0 → mark fix_pending 1.1.0 → 3 clean heartbeat/sessions on 1.1.0 → cron run → `verified_fixed` + Slack "verified" message. Then re-trigger bug on 1.1.0 → `reopened` with regression flag.
+
+---
+
+## Phase 7 — Hardening & DX polish (pre-release gate)
+
+- [ ] 7.1 SDK size audit vs 30 kB budget; lazy-load consent UI; document real numbers in README.
+- [ ] 7.2 Failure-mode soak: ingest down (SDK degrades silently, no console spam, bounded retry with jitter), minio down (metadata-only fallback + blob retry), agent crash mid-graph (job retry idempotent — dedup must not double-create issues).
+- [ ] 7.3 Security pass against CLAUDE.md §10 triggers: pre-consent traffic audit (network interception test proving zero session-content requests before consent), server-side log scrubbing, CORS lockdown, key rotation endpoint.
+- [ ] 7.4 Docs: root README (pitch + architecture diagram), `packages/sdk/README` (install, provider options table, masking guide, framework notes for Next.js/React Router), self-hosting guide (compose file).
+- [ ] 7.5 Seed script: one command populates a fresh install with the three demo issues in varied states for instant evaluation.
+
+**Acceptance:** All e2e suites green; soak tests pass; a newcomer following the README gets demo → issue → replay → verified-fixed in under 15 minutes.
+
+---
+
+## Deferred (explicitly out of v1 — do not build)
+
+- Jira/Linear routing (Slack only in v1; payload types may exist in shared).
+- Redux/Zustand/React Query state snapshots (schema slot exists; capture deferred).
+- Rust/WASM masking engine port (keep `packages/masking` core DOM-free to enable it later).
+- Suspect-commit correlation via GitHub integration.
+- Multi-framework SDKs (Vue/Svelte), mobile/React Native.
+- Auto-running generated Playwright scripts against staging on deploy.
+- Billing, orgs/teams, RBAC beyond project keys + magic link.
+
+## Open questions (decide when reached, note decisions here)
+
+- [ ] Consent prompt copy & default styling direction (needs a design pass; shadow-DOM constraint noted).
+- [ ] Whether `silent` mode should still show a passive "report sent" indicator for compliance transparency.
+- [ ] Retention defaults for blobs (proposal: 30 days, per-project override) and the deletion API shape.
+- [ ] Heartbeat sampling rate defaults to avoid ingest volume issues on high-traffic apps.

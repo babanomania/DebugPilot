@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DebugPilot — every bug arrives with its own black box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F9FB;
+  --panel:#FFFFFF;
+  --ink:#16233A;
+  --slate:#5A6B85;
+  --hairline:#DFE6EF;
+  --recorder:#FF4D1C;
+  --recorder-soft:#FFF0EA;
+  --verified:#0E9F6E;
+  --verified-soft:#E7F6F0;
+  --grid:rgba(90,107,133,.09);
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --body:'Instrument Sans',system-ui,sans-serif;
+  --display:'Archivo',system-ui,sans-serif;
+  --radius:10px;
+  --shadow:0 1px 2px rgba(22,35,58,.06),0 12px 32px -12px rgba(22,35,58,.14);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+body{font-family:var(--body);color:var(--ink);background:var(--paper);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--recorder);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 24px}
+.eyebrow{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--slate)}
+.eyebrow .dot{color:var(--recorder)}
+
+/* ---------- nav ---------- */
+nav{position:sticky;top:0;z-index:50;background:rgba(247,249,251,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--hairline)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:-.01em;text-decoration:none}
+.logo-box{width:20px;height:20px;background:var(--recorder);border-radius:5px;position:relative;transform:rotate(-6deg)}
+.logo-box::after{content:"";position:absolute;inset:5px;border:2px solid #fff;border-radius:2px;opacity:.9}
+.nav-links{display:flex;gap:28px;align-items:center;font-size:14.5px;font-weight:500;color:var(--slate)}
+.nav-links a{text-decoration:none;transition:color .15s}
+.nav-links a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:8px;font-weight:600;font-size:14.5px;padding:10px 18px;border:1px solid transparent;text-decoration:none;transition:transform .12s,box-shadow .12s,background .15s}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{background:#0d1729}
+.btn-ghost{border-color:var(--hairline);background:var(--panel);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--slate)}
+.btn-orange{background:var(--recorder);color:#fff}
+.btn-orange:hover{background:#e84212}
+@media(max-width:720px){.nav-links a:not(.btn){display:none}}
+
+/* ---------- hero ---------- */
+.hero{position:relative;overflow:hidden;min-height:680px;display:flex;align-items:center}
+#hero-3d{position:absolute;inset:0;z-index:0}
+#hero-3d canvas{display:block;width:100%;height:100%}
+.hero::before{content:"";position:absolute;inset:0;z-index:1;background:
+  linear-gradient(var(--grid) 1px,transparent 1px),
+  linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:radial-gradient(ellipse 90% 80% at 50% 0%,#000 30%,transparent 78%);
+  pointer-events:none}
+.hero-veil{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(90deg,rgba(247,249,251,.97) 0%,rgba(247,249,251,.9) 28%,rgba(247,249,251,.38) 52%,rgba(247,249,251,0) 68%)}
+.hero-in{position:relative;z-index:3;display:grid;gap:20px;max-width:640px;padding-top:92px;padding-bottom:116px;pointer-events:none}
+.hero-in a,.hero-in button,.hero-in .install{pointer-events:auto}
+.hero-hint{position:absolute;right:28px;bottom:20px;z-index:3;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--slate);background:rgba(255,255,255,.75);backdrop-filter:blur(4px);border:1px solid var(--hairline);border-radius:20px;padding:6px 13px;pointer-events:none;display:flex;align-items:center;gap:7px}
+.hero-hint .hdot{width:7px;height:7px;border-radius:50%;background:var(--recorder);animation:blink 1.4s infinite}
+@media(max-width:860px){
+  .hero{min-height:600px}
+  .hero-veil{background:linear-gradient(180deg,rgba(247,249,251,.97) 0%,rgba(247,249,251,.85) 44%,rgba(247,249,251,.18) 74%,rgba(247,249,251,0) 100%)}
+  .hero-in{padding-top:56px;padding-bottom:240px}
+  .hero-hint{right:16px;bottom:14px}
+}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(38px,5.6vw,62px);line-height:1.04;letter-spacing:-.028em}
+h1 .orange{color:var(--recorder)}
+.hero p.lede{font-size:19px;color:var(--slate);max-width:620px}
+.hero-ctas{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.install{display:inline-flex;align-items:center;gap:12px;font-family:var(--mono);font-size:13.5px;background:var(--panel);border:1px solid var(--hairline);border-radius:8px;padding:10px 14px}
+.install .p{color:var(--recorder);user-select:none}
+.install button{border:none;background:none;color:var(--slate);font-family:var(--mono);font-size:12px;padding:2px 6px;border-radius:4px}
+.install button:hover{color:var(--ink);background:var(--paper)}
+.hero-note{font-size:13px;color:var(--slate)}
+
+/* ---------- demo ---------- */
+.demo{position:relative;padding:24px 0 88px}
+.demo-grid{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:960px){.demo-grid{grid-template-columns:1fr}}
+.window{background:var(--panel);border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.chrome{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--hairline);background:#FBFCFE}
+.chrome .dots{display:flex;gap:6px}
+.chrome .dots i{width:10px;height:10px;border-radius:50%;background:var(--hairline)}
+.chrome .url{flex:1;font-family:var(--mono);font-size:11.5px;color:var(--slate);background:var(--paper);border-radius:6px;padding:5px 10px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app{padding:22px;min-height:340px;position:relative}
+.app h3{font-family:var(--display);font-size:17px;font-weight:700;margin-bottom:2px}
+.app .sub{font-size:13px;color:var(--slate);margin-bottom:16px}
+.steps{display:flex;gap:6px;margin-bottom:18px}
+.steps span{flex:1;height:4px;border-radius:2px;background:var(--hairline);transition:background .2s}
+.steps span.on{background:var(--ink)}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)}
+.field input,.field select{width:100%;border:1px solid var(--hairline);border-radius:8px;padding:10px 12px;font-size:14px;font-family:var(--body);background:#fff;color:var(--ink)}
+.field input:focus,.field select:focus{outline:2px solid var(--ink);outline-offset:0;border-color:var(--ink)}
+.field .hint{font-size:11.5px;color:var(--slate);margin-top:4px;font-family:var(--mono)}
+.app-actions{display:flex;justify-content:space-between;margin-top:20px}
+.review{font-size:14px;border:1px solid var(--hairline);border-radius:10px;padding:14px 16px;margin-bottom:8px}
+.review dt{font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--slate)}
+.review dd{margin:2px 0 10px;font-weight:500}
+.review dd:last-child{margin-bottom:0}
+
+/* consent overlay */
+.consent{position:absolute;inset:0;background:rgba(247,249,251,.92);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:22px}
+.consent.show{display:flex}
+.consent-card{background:var(--panel);border:1px solid var(--hairline);border-left:4px solid var(--recorder);border-radius:12px;box-shadow:var(--shadow);padding:20px;max-width:330px;animation:pop .28s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:none}}
+.consent-card h4{font-family:var(--display);font-size:15.5px;font-weight:700;margin-bottom:6px}
+.consent-card p{font-size:13.5px;color:var(--slate);margin-bottom:8px}
+.consent-card .mono-note{font-family:var(--mono);font-size:11px;color:var(--slate);background:var(--paper);border-radius:6px;padding:7px 9px;margin-bottom:14px}
+.consent-card .row{display:flex;gap:10px}
+.consent-card .btn{flex:1;justify-content:center;font-size:13.5px;padding:9px 10px}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(8px);background:var(--ink);color:#fff;font-size:13px;border-radius:8px;padding:9px 16px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+/* recorder tape */
+.tape{margin-top:14px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;overflow:hidden}
+.tape-head{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--hairline);font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--slate)}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:var(--recorder);animation:blink 1.4s infinite}
+.tape.frozen .rec-dot{animation:none;background:var(--slate)}
+@keyframes blink{0%,60%{opacity:1}80%{opacity:.25}100%{opacity:1}}
+.tape-head .buf{margin-left:auto}
+.tape-body{display:flex;gap:6px;align-items:flex-end;padding:12px 14px;height:64px;overflow:hidden}
+.tick{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;animation:rise .3s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.tick i{width:3px;border-radius:2px;background:var(--slate);opacity:.65}
+.tick.err i{background:var(--recorder);opacity:1}
+.tick small{font-family:var(--mono);font-size:8.5px;color:var(--slate);writing-mode:vertical-rl;max-height:34px;overflow:hidden}
+.tape.frozen{border-color:var(--recorder)}
+.tape.frozen .tape-head{background:var(--recorder-soft);color:#b2380f}
+
+/* studio dashboard panel */
+.pane-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--slate);margin-bottom:10px}
+.pane-label b{color:var(--recorder);font-weight:600}
+.studio{display:flex;flex-direction:column;min-height:340px}
+.studio-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--hairline)}
+.studio-logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:13.5px}
+.studio-logo .logo-box{width:15px;height:15px;border-radius:4px}
+.studio-logo .logo-box::after{inset:3.5px;border-width:1.5px}
+.studio-proj{font-family:var(--mono);font-size:10.5px;color:var(--slate)}
+.studio-tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--hairline);font-size:13px}
+.studio-tabs span{padding:9px 0;color:var(--slate)}
+.studio-tabs .on{color:var(--ink);font-weight:600;border-bottom:2px solid var(--recorder);margin-bottom:-1px}
+.issues-list{display:flex;flex-direction:column}
+.issue-row{display:flex;align-items:center;gap:12px;padding:13px 16px;border:none;border-bottom:1px solid var(--hairline);width:100%;background:none;font-family:var(--body);text-align:left}
+button.issue-row{cursor:pointer}
+button.issue-row:hover{background:var(--paper)}
+.issue-row.muted .row-main b{color:var(--slate);font-weight:500}
+.row-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.row-dot.open{background:var(--recorder)}
+.row-dot.pending{background:#E8A33D}
+.row-dot.done{background:var(--verified)}
+.row-main{flex:1;min-width:0}
+.row-main b{display:block;font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-main small{font-family:var(--mono);font-size:10.5px;color:var(--slate)}
+@keyframes rowIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.issue-row.arrive{animation:rowIn .4s cubic-bezier(.2,.9,.3,1.2)}
+.list-hint{padding:22px 16px;font-family:var(--mono);font-size:11px;color:var(--slate);display:flex;align-items:center;gap:8px}
+.list-hint .hdot{width:7px;height:7px;border-radius:50%;background:var(--hairline);flex:none}
+.list-hint.armed .hdot{background:var(--recorder);animation:blink 1.4s infinite}
+.back-link{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;background:none;border:none;font-family:var(--mono);font-size:11px;color:var(--slate);padding:12px 16px 2px}
+.back-link:hover{color:var(--ink)}
+.issue-detail{display:flex;flex-direction:column;flex:1}
+.issue-detail[hidden],.issues-list[hidden],.issue-row[hidden]{display:none}
+.issue-head{padding:16px 20px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.08em;padding:3px 9px;border-radius:20px}
+.badge.open{background:var(--recorder-soft);color:#b2380f}
+.badge.sev{background:#FEF3E2;color:#92510A}
+.badge.layer{background:#EDF2FA;color:#31517E}
+.issue-head .sig{font-family:var(--mono);font-size:11px;color:var(--slate);margin-left:auto}
+.issue-body{padding:18px 20px;display:grid;gap:16px}
+.issue-body h5{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate);margin-bottom:7px}
+.issue-summary{font-size:14.5px;font-weight:500}
+.repro li{font-size:13.5px;margin:0 0 6px 18px;opacity:0;transform:translateY(4px);transition:opacity .3s,transform .3s}
+.repro li.in{opacity:1;transform:none}
+.repro li .m{font-family:var(--mono);font-size:12px;color:var(--slate)}
+.netrow{font-family:var(--mono);font-size:11.5px;background:var(--paper);border:1px solid var(--hairline);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+.netrow .mask{color:var(--recorder);font-weight:600}
+.codebox{font-family:var(--mono);font-size:11.5px;line-height:1.7;background:#101A2C;color:#D7E1F0;border-radius:10px;padding:14px 16px;overflow-x:auto;white-space:pre}
+.codebox .c1{color:#7EA0CC}.codebox .c2{color:#FFB392}.codebox .c3{color:#8CD6B4}
+.issue-foot{margin-top:auto;padding:12px 20px;border-top:1px solid var(--hairline);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--slate)}
+.slack-chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11.5px;background:var(--paper);border:1px solid var(--hairline);border-radius:20px;padding:4px 11px}
+.reset-link{margin-left:auto;background:none;border:none;font-size:12.5px;color:var(--slate);text-decoration:underline;text-underline-offset:3px}
+.reset-link:hover{color:var(--ink)}
+.demo-caption{margin-top:14px;font-size:13px;color:var(--slate)}
+.demo-caption strong{color:var(--ink)}
+
+/* ---------- sections ---------- */
+section{padding:88px 0}
+.sec-head{max-width:640px;margin-bottom:48px}
+.sec-head h2{font-family:var(--display);font-weight:800;font-size:clamp(28px,3.6vw,40px);letter-spacing:-.022em;line-height:1.12;margin:10px 0 12px}
+.sec-head p{color:var(--slate);font-size:16.5px}
+
+/* checklist */
+.checklist{border-top:1px solid var(--hairline)}
+.phases{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--hairline);border-radius:14px;overflow:hidden;background:var(--panel)}
+@media(max-width:960px){.phases{grid-template-columns:1fr}}
+.phase{padding:24px 22px;border-right:1px solid var(--hairline);position:relative}
+.phase:last-child{border-right:none}
+@media(max-width:960px){.phase{border-right:none;border-bottom:1px solid var(--hairline)}.phase:last-child{border-bottom:none}}
+.phase .num{font-family:var(--mono);font-size:11px;color:var(--slate);letter-spacing:.1em}
+.phase h4{font-family:var(--display);font-size:16.5px;font-weight:700;margin:8px 0 6px}
+.phase p{font-size:13.5px;color:var(--slate)}
+.phase.hot{background:linear-gradient(180deg,var(--recorder-soft),var(--panel) 70%)}
+.phase.hot .num{color:var(--recorder)}
+
+/* masking playground */
+.masking{background:var(--panel);border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline)}
+.mask-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+@media(max-width:860px){.mask-grid{grid-template-columns:1fr}}
+.mask-card{border:1px solid var(--hairline);border-radius:14px;padding:22px;background:var(--paper)}
+.mask-card h4{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.wire{font-family:var(--mono);font-size:12.5px;line-height:1.85;background:var(--ink);color:#C9D6E8;border-radius:14px;padding:22px;min-height:100%;white-space:pre-wrap;word-break:break-word}
+.wire .k{color:#7EA0CC}.wire .masked{color:#FF8A5E;font-weight:600}
+.mask-foot{margin-top:16px;font-size:13px;color:var(--slate)}
+.lock{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--verified);background:var(--verified-soft);border-radius:20px;padding:3px 10px}
+
+/* verify */
+.verify-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+@media(max-width:860px){.verify-grid{grid-template-columns:1fr}}
+.vcard{background:var(--panel);border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow);padding:22px}
+.vcard .vhead{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.vcard .vtitle{font-weight:600;font-size:15px}
+.badge.pending{background:#FEF3E2;color:#92510A}
+.badge.done{background:var(--verified-soft);color:var(--verified)}
+.vstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.vstat{border:1px solid var(--hairline);border-radius:10px;padding:12px;text-align:center}
+.vstat b{display:block;font-family:var(--mono);font-size:20px;font-weight:600}
+.vstat span{font-size:11px;color:var(--slate);font-family:var(--mono);letter-spacing:.05em}
+.vbar{height:6px;border-radius:3px;background:var(--hairline);overflow:hidden;margin-bottom:16px}
+.vbar i{display:block;height:100%;width:0%;background:var(--verified);border-radius:3px;transition:width .25s linear}
+.stamp{display:none;align-items:center;gap:10px;font-family:var(--display);font-weight:800;color:var(--verified);font-size:18px;letter-spacing:.01em}
+.stamp.show{display:flex;animation:pop .3s cubic-bezier(.2,.9,.3,1.2)}
+.stamp .ring{width:30px;height:30px;border:2.5px solid var(--verified);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px}
+
+/* positioning */
+.compare{border-top:1px solid var(--hairline)}
+.compare-row{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--hairline);border-radius:14px;overflow:hidden}
+@media(max-width:760px){.compare-row{grid-template-columns:1fr}}
+.compare-col{padding:28px;background:var(--panel)}
+.compare-col:first-child{border-right:1px solid var(--hairline);background:var(--paper)}
+@media(max-width:760px){.compare-col:first-child{border-right:none;border-bottom:1px solid var(--hairline)}}
+.compare-col h4{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate);margin-bottom:14px}
+.compare-col ul{list-style:none}
+.compare-col li{font-size:14.5px;padding:7px 0 7px 26px;position:relative}
+.compare-col li::before{position:absolute;left:0;font-family:var(--mono)}
+.col-them li{color:var(--slate)}
+.col-them li::before{content:"—"}
+.col-us li::before{content:"✓";color:var(--verified);font-weight:600}
+
+/* cta */
+.cta{padding:100px 0}
+.cta-box{background:var(--ink);border-radius:20px;padding:64px 40px;text-align:center;position:relative;overflow:hidden}
+.cta-box::before{content:"";position:absolute;inset:0;background:
+  linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
+  background-size:44px 44px;pointer-events:none}
+.cta-box h2{position:relative;font-family:var(--display);color:#fff;font-weight:800;font-size:clamp(26px,3.4vw,38px);letter-spacing:-.02em;margin-bottom:10px}
+.cta-box p{position:relative;color:#9FB0C8;font-size:16px;margin-bottom:28px}
+.cta-box .row{position:relative;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+footer{border-top:1px solid var(--hairline);padding:28px 0;font-size:13px;color:var(--slate)}
+.foot-in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap nav-in">
+    <a class="logo" href="#"><span class="logo-box" aria-hidden="true"></span>DebugPilot</a>
+    <div class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#verify">Verification</a>
+      <a class="btn btn-primary" href="#get-started">Get early access</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div id="hero-3d" aria-hidden="true"></div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="wrap hero-in">
+    <span class="eyebrow"><span class="dot">●</span> FLIGHT RECORDER FOR REACT APPS</span>
+    <h1>Every bug arrives with its <span class="orange">own black box.</span></h1>
+    <p class="lede">DebugPilot keeps a rolling two-minute recording in the user's browser — masked, in memory, never uploaded. When an API call fails, the user decides whether to share it. Your team gets the replay, the repro steps, and a Playwright script that fails the same way.</p>
+    <div class="hero-ctas">
+      <span class="install"><span class="p">$</span><span id="install-cmd">npm i @debugpilot/react</span><button type="button" id="copy-install" aria-label="Copy install command">copy</button></span>
+      <a class="btn btn-ghost" href="#demo">Watch it catch a bug ↓</a>
+    </div>
+    <p class="hero-note">Real flight recorders aren't black — they're international orange, so you can find them. Same idea.</p>
+  </div>
+  <div class="hero-hint"><span class="hdot" aria-hidden="true"></span> CLICK THE SCENE · TRIP THE RECORDER</div>
+</header>
+
+<div class="demo" id="demo">
+  <div class="wrap">
+    <div class="demo-grid">
+      <div>
+        <p class="pane-label"><b>01</b> · WHAT YOUR USER SEES</p>
+        <div class="window">
+          <div class="chrome">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="url">northwind-supply.example/checkout</span>
+          </div>
+          <div class="app" id="app">
+            <h3>Checkout — Northwind Supply</h3>
+            <p class="sub" id="app-sub">Step 1 of 3 · Shipping</p>
+            <div class="steps" aria-hidden="true"><span class="on" id="s1"></span><span id="s2"></span><span id="s3"></span></div>
+
+            <div id="step-1">
+              <div class="field">
+                <label for="email">Email</label>
+                <input id="email" type="text" value="alex@example.com" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="ship">Shipping method</label>
+                <select id="ship">
+                  <option>Standard (free)</option>
+                  <option>Express (2-day)</option>
+                  <option>Same-day</option>
+                </select>
+              </div>
+              <div class="app-actions"><span></span><button class="btn btn-primary" id="next-1">Continue</button></div>
+            </div>
+
+            <div id="step-2" hidden>
+              <div class="field">
+                <label for="card">Card number</label>
+                <input id="card" value="4111 1111 1111 1111" inputmode="numeric" autocomplete="off">
+                <div class="hint">try editing it — watch what leaves the browser later</div>
+              </div>
+              <div class="field">
+                <label for="cvv">CVV</label>
+                <input id="cvv" value="482" inputmode="numeric" autocomplete="off" style="max-width:120px">
+              </div>
+              <div class="app-actions"><button class="btn btn-ghost" id="back-2">Back</button><button class="btn btn-primary" id="next-2">Continue</button></div>
+            </div>
+
+            <div id="step-3" hidden>
+              <dl class="review">
+                <dt>Order</dt><dd>Trailhead 45L backpack × 1 — ₹6,490</dd>
+                <dt>Shipping</dt><dd id="rev-ship">Standard (free)</dd>
+                <dt>Payment</dt><dd id="rev-card">card on file</dd>
+              </dl>
+              <div class="app-actions"><button class="btn btn-ghost" id="back-3">Back</button><button class="btn btn-orange" id="place-order">Place order</button></div>
+            </div>
+
+            <div class="consent" id="consent" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+              <div class="consent-card">
+                <h4 id="consent-title">Something went wrong</h4>
+                <p>Share the last 2 minutes with Northwind's dev team so they can fix it?</p>
+                <div class="mono-note">Recording is masked on your device. Nothing has been uploaded yet.</div>
+                <div class="row">
+                  <button class="btn btn-ghost" id="decline">No thanks</button>
+                  <button class="btn btn-orange" id="accept">Share report</button>
+                </div>
+              </div>
+            </div>
+            <div class="toast" id="toast">Buffer discarded. Nothing left the browser.</div>
+          </div>
+        </div>
+
+        <div class="tape" id="tape">
+          <div class="tape-head">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="tape-status">RECORDING · IN-MEMORY BUFFER</span>
+            <span class="buf" id="buf-count">0 events · 0.0 kB</span>
+          </div>
+          <div class="tape-body" id="tape-body" aria-hidden="true"></div>
+        </div>
+        <p class="demo-caption"><strong>This demo is live.</strong> Click through checkout — every action lands on the recorder tape. Placing the order trips a seeded 500.</p>
+      </div>
+
+      <div>
+        <p class="pane-label"><b>02</b> · WHAT YOUR TEAM SEES</p>
+        <div class="window studio" aria-live="polite">
+          <div class="chrome">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="url">studio.debugpilot.dev/northwind-web</span>
+          </div>
+          <div class="studio-top">
+            <span class="studio-logo"><span class="logo-box" aria-hidden="true"></span>DebugPilot Studio</span>
+            <span class="studio-proj">northwind-web · production</span>
+          </div>
+          <div class="studio-tabs"><span class="on">Issues</span><span>Reports</span><span>Verification</span><span>Settings</span></div>
+
+          <div class="issues-list" id="issues-list">
+            <button class="issue-row" id="live-row" type="button" hidden>
+              <span class="row-dot open" aria-hidden="true"></span>
+              <span class="row-main">
+                <b>POST /api/orders returns 500 at checkout</b>
+                <small>sig 7f3a·c91d · 1 report · just now · sev HIGH</small>
+              </span>
+              <span class="badge open">OPEN</span>
+            </button>
+            <div class="issue-row muted">
+              <span class="row-dot pending" aria-hidden="true"></span>
+              <span class="row-main">
+                <b>Search suggestions time out on slow connections</b>
+                <small>sig 2b8e·a044 · 7 reports · fix pending v2.1.0</small>
+              </span>
+              <span class="badge pending">PENDING</span>
+            </div>
+            <div class="issue-row muted">
+              <span class="row-dot done" aria-hidden="true"></span>
+              <span class="row-main">
+                <b>Coupon apply returns 400 for stacked codes</b>
+                <small>sig 91cc·07de · 23 reports · verified fixed in v2.0.4</small>
+              </span>
+              <span class="badge done">VERIFIED</span>
+            </div>
+            <div class="list-hint armed" id="list-hint"><span class="hdot" aria-hidden="true"></span> <span id="hint-text">waiting for user reports — run the checkout on the left</span></div>
+          </div>
+
+          <div class="issue-detail" id="issue-detail" hidden>
+            <button class="back-link" id="back-to-list" type="button">← all issues</button>
+            <div class="issue-head">
+              <span class="badge open">OPEN</span>
+              <span class="badge sev">SEV · HIGH</span>
+              <span class="badge layer">LAYER · BACKEND</span>
+              <span class="sig">sig 7f3a·c91d</span>
+            </div>
+            <div class="issue-body">
+              <div>
+                <h5>AI summary</h5>
+                <p class="issue-summary">POST /api/orders returns 500 when placing an order. Blocks checkout — a conversion-critical flow. 1 user affected, first seen just now.</p>
+              </div>
+              <div>
+                <h5>Steps to reproduce · from breadcrumbs</h5>
+                <ol class="repro" id="repro">
+                  <li>Opened <span class="m">/checkout</span></li>
+                  <li>Entered email · selected <span class="m" id="repro-ship">Standard (free)</span> shipping</li>
+                  <li>Entered payment details on step 2</li>
+                  <li>Clicked <span class="m">Place order</span> → <span class="m">POST /api/orders → 500</span></li>
+                </ol>
+              </div>
+              <div>
+                <h5>Captured request body · masked in-browser</h5>
+                <div class="netrow" id="netrow"></div>
+              </div>
+              <div>
+                <h5>Generated Playwright repro</h5>
+                <div class="codebox"><span class="c1">test</span>(<span class="c2">'order placement fails with 500'</span>, <span class="c1">async</span> ({ page }) => {
+  <span class="c1">await</span> page.goto(<span class="c2">'/checkout'</span>);
+  <span class="c1">await</span> page.getByLabel(<span class="c2">'Email'</span>).fill(<span class="c2">'user@example.com'</span>);
+  <span class="c1">await</span> page.getByRole(<span class="c2">'button'</span>, { name: <span class="c2">'Place order'</span> }).click();
+  <span class="c1">const</span> res = <span class="c1">await</span> page.waitForResponse(<span class="c2">'**/api/orders'</span>);
+  <span class="c3">expect</span>(res.status()).not.toBe(<span class="c2">500</span>); <span class="c1">// currently fails</span>
+});</div>
+              </div>
+            </div>
+            <div class="issue-foot">
+              <span class="slack-chip">↗ sent to #eng-bugs</span>
+              <button class="reset-link" id="reset-demo">Run it again</button>
+            </div>
+          </div>
+        </div>
+        <p class="demo-caption">This is where triage lands: <strong>issues deduped by root cause, honest states, and a repro your team can actually run.</strong></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="checklist" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><span class="dot">●</span> PRE-FLIGHT TO POST-FLIGHT</span>
+      <h2>Five phases. The order is the product.</h2>
+      <p>Record before anything goes wrong, ask before anything leaves, verify after the fix ships. It's a checklist, and every phase gates the next.</p>
+    </div>
+    <div class="phases">
+      <div class="phase"><span class="num">PHASE 1</span><h4>Record</h4><p>A rolling 2-minute buffer of DOM, network, console and semantic actions. In memory, on the user's device, nowhere else.</p></div>
+      <div class="phase"><span class="num">PHASE 2</span><h4>Freeze</h4><p>A failing API call, crash, or error boundary trips the recorder. The buffer is frozen — retroactive context, no always-on surveillance.</p></div>
+      <div class="phase hot"><span class="num">PHASE 3</span><h4>Consent</h4><p>The user decides. Decline discards everything. Accept uploads a recording that was masked before it ever entered the buffer.</p></div>
+      <div class="phase"><span class="num">PHASE 4</span><h4>Triage</h4><p>An AI agent dedupes by root cause, writes repro steps from real breadcrumbs, and generates a failing Playwright script.</p></div>
+      <div class="phase"><span class="num">PHASE 5</span><h4>Verify</h4><p>Mark the fix version. DebugPilot watches real traffic on it and closes the issue only when the error stops happening.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="masking" id="privacy">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><span class="dot">●</span> MASKED AT THE SOURCE</span>
+      <h2>Sensitive data never enters the buffer.</h2>
+      <p>Masking runs at serialization time, in the browser, before recording — not on our servers after the fact. Type into the fields below and watch the wire format update live.</p>
+    </div>
+    <div class="mask-grid">
+      <div class="mask-card">
+        <h4>What the user types</h4>
+        <div class="field">
+          <label for="m-card">Card number</label>
+          <input id="m-card" value="5241 8800 3412 9067" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="m-aadhaar">Aadhaar</label>
+          <input id="m-aadhaar" value="2341 5567 8890" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="m-notes">Notes</label>
+          <input id="m-notes" value="Contact me at priya@example.com" autocomplete="off">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="m-order">Order reference</label>
+          <input id="m-order" value="882300114562" inputmode="numeric" autocomplete="off">
+          <div class="hint">12 digits, but not a valid Aadhaar checksum — stays visible</div>
+        </div>
+      </div>
+      <div>
+        <div class="wire" id="wire" aria-live="polite"></div>
+        <p class="mask-foot"><span class="lock">✓ enforced</span>&nbsp; Password and payment-field masking can't be turned off — there is no configuration that disables it. Region packs add Aadhaar, PAN and IFSC detection with checksum validation, so order numbers don't get eaten.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="verify">
+  <div class="wrap verify-grid">
+    <div class="sec-head" style="margin-bottom:0">
+      <span class="eyebrow"><span class="dot">●</span> THE HONEST CLOSE</span>
+      <h2>"Fixed" is a claim. Verified is a state.</h2>
+      <p>Everywhere else, closing a bug means close-and-pray. DebugPilot watches real sessions on the fixed version and only stamps an issue verified when the error signature stops appearing — and reopens it with evidence if it doesn't.</p>
+    </div>
+    <div class="vcard">
+      <div class="vhead">
+        <span class="vtitle">Order placement returns 500</span>
+        <span class="badge pending" id="v-badge">FIX PENDING · v1.4.2</span>
+      </div>
+      <div class="vbar" aria-hidden="true"><i id="v-bar"></i></div>
+      <div class="vstats">
+        <div class="vstat"><b id="v-sessions">0</b><span>sessions ≥ v1.4.2</span></div>
+        <div class="vstat"><b id="v-recur">0</b><span>recurrences</span></div>
+        <div class="vstat"><b id="v-hours">0h</b><span>observed</span></div>
+      </div>
+      <div class="stamp" id="v-stamp"><span class="ring">✓</span> VERIFIED FIXED</div>
+      <button class="btn btn-primary" id="v-deploy" style="margin-top:6px">Deploy v1.4.2</button>
+      <button class="reset-link" id="v-reset" style="display:none;margin-top:10px">Reset simulation</button>
+    </div>
+  </div>
+</section>
+
+<section class="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow"><span class="dot">●</span> POSITIONING</span>
+      <h2>Built for teams that can't record everything.</h2>
+      <p>Fintech, insurance, health — anywhere always-on session recording is a compliance non-starter, consent-gated capture isn't a limitation. It's the reason you can say yes.</p>
+    </div>
+    <div class="compare-row">
+      <div class="compare-col col-them">
+        <h4>Always-on session replay</h4>
+        <ul>
+          <li>Records every user, every session, all the time</li>
+          <li>Masking applied server-side, after upload</li>
+          <li>Mountains of footage, most of it useless</li>
+          <li>Stack-trace grouping splits one bug into thirty</li>
+          <li>Issues closed on faith</li>
+        </ul>
+      </div>
+      <div class="compare-col col-us">
+        <h4>DebugPilot</h4>
+        <ul>
+          <li>Records nothing without a user's explicit yes</li>
+          <li>Masked in the browser, before it enters the buffer</li>
+          <li>One report per error, with the two minutes that matter</li>
+          <li>Deduped by root cause — endpoint, status, action trail</li>
+          <li>Issues closed by evidence, reopened by evidence</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="cta" id="get-started">
+  <div class="wrap">
+    <div class="cta-box">
+      <h2>Give your bugs a black box.</h2>
+      <p>Early access is open for React teams. Self-hosted option available from day one.</p>
+      <div class="row">
+        <a class="btn btn-orange" href="#">Request early access</a>
+        <a class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.25)" href="#demo">Replay the demo</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap foot-in">
+    <span>© 2026 DebugPilot · consent-based bug capture for React</span>
+    <span class="eyebrow" style="text-transform:none;letter-spacing:.04em">recorded nothing while you read this page</span>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- copy install ---------- */
+  var copyBtn = document.getElementById("copy-install");
+  copyBtn.addEventListener("click", function(){
+    var cmd = document.getElementById("install-cmd").textContent;
+    function done(){ copyBtn.textContent = "copied"; setTimeout(function(){ copyBtn.textContent = "copy"; }, 1600); }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(cmd).then(done, done); } else { done(); }
+  });
+
+  /* ---------- recorder tape ---------- */
+  var tape = document.getElementById("tape");
+  var tapeBody = document.getElementById("tape-body");
+  var bufCount = document.getElementById("buf-count");
+  var tapeStatus = document.getElementById("tape-status");
+  var events = 0, kb = 0, frozen = false;
+  var MAX_TICKS = 34;
+
+  function tick(label, isErr){
+    if (frozen) return;
+    events++; kb += 0.4 + Math.random()*1.8;
+    var t = document.createElement("span");
+    t.className = "tick" + (isErr ? " err" : "");
+    var bar = document.createElement("i");
+    bar.style.height = (10 + Math.round(Math.random()*26)) + "px";
+    if (isErr) bar.style.height = "40px";
+    t.appendChild(bar);
+    if (label){ var s = document.createElement("small"); s.textContent = label; t.appendChild(s); }
+    tapeBody.appendChild(t);
+    while (tapeBody.children.length > MAX_TICKS) tapeBody.removeChild(tapeBody.firstChild);
+    bufCount.textContent = events + " events · " + kb.toFixed(1) + " kB";
+  }
+  function freezeTape(){
+    frozen = true;
+    tape.classList.add("frozen");
+    tapeStatus.textContent = "BUFFER FROZEN · AWAITING CONSENT";
+  }
+  function thawTape(reset){
+    frozen = false;
+    tape.classList.remove("frozen");
+    tapeStatus.textContent = "RECORDING · IN-MEMORY BUFFER";
+    if (reset){ tapeBody.innerHTML = ""; events = 0; kb = 0; bufCount.textContent = "0 events · 0.0 kB"; }
+  }
+  // ambient mutation ticks while recording
+  setInterval(function(){ if (!frozen && document.visibilityState === "visible") tick("", false); }, 2600);
+  tick("init", false);
+
+  /* ---------- mini app ---------- */
+  var steps = [document.getElementById("step-1"), document.getElementById("step-2"), document.getElementById("step-3")];
+  var dots = [document.getElementById("s1"), document.getElementById("s2"), document.getElementById("s3")];
+  var sub = document.getElementById("app-sub");
+  var subs = ["Step 1 of 3 · Shipping", "Step 2 of 3 · Payment", "Step 3 of 3 · Review & place order"];
+  function goStep(i){
+    steps.forEach(function(el, j){ el.hidden = j !== i; });
+    dots.forEach(function(el, j){ el.classList.toggle("on", j <= i); });
+    sub.textContent = subs[i];
+  }
+  document.getElementById("next-1").addEventListener("click", function(){
+    tick("continue", false); tick("route", false); goStep(1);
+    var ship = document.getElementById("ship").value;
+    document.getElementById("rev-ship").textContent = ship;
+    document.getElementById("repro-ship").textContent = ship;
+  });
+  document.getElementById("next-2").addEventListener("click", function(){
+    tick("payment", false); goStep(2);
+    var digits = (document.getElementById("card").value.match(/\d/g) || []).length;
+    document.getElementById("rev-card").textContent = "card ending in " + (document.getElementById("card").value.replace(/\D/g,"").slice(-2) || "··") + " (" + digits + " digits)";
+  });
+  document.getElementById("back-2").addEventListener("click", function(){ tick("back", false); goStep(0); });
+  document.getElementById("back-3").addEventListener("click", function(){ tick("back", false); goStep(1); });
+  ["email","card","cvv"].forEach(function(id){
+    document.getElementById(id).addEventListener("input", function(){ tick("input", false); });
+  });
+  document.getElementById("ship").addEventListener("change", function(){ tick("select", false); });
+
+  var consent = document.getElementById("consent");
+  var toast = document.getElementById("toast");
+  var submitBtn = document.getElementById("place-order");
+
+  submitBtn.addEventListener("click", function(){
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Placing order…";
+    tick("order", false);
+    setTimeout(function(){
+      tick("POST 500", true);
+      freezeTape();
+      submitBtn.textContent = "Place order";
+      submitBtn.disabled = false;
+      consent.classList.add("show");
+      document.getElementById("accept").focus();
+    }, reduced ? 50 : 900);
+  });
+
+  document.getElementById("decline").addEventListener("click", function(){
+    consent.classList.remove("show");
+    toast.textContent = "Buffer discarded. Nothing left the browser.";
+    toast.classList.add("show");
+    setTimeout(function(){ toast.classList.remove("show"); }, 2400);
+    thawTape(true); tick("init", false);
+  });
+
+  /* ---------- studio dashboard flow ---------- */
+  var issuesList = document.getElementById("issues-list");
+  var issueDetail = document.getElementById("issue-detail");
+  var liveRow = document.getElementById("live-row");
+  var listHint = document.getElementById("list-hint");
+  var hintText = document.getElementById("hint-text");
+
+  function openDetail(){
+    issuesList.hidden = true;
+    issueDetail.hidden = false;
+    var lis = issueDetail.querySelectorAll(".repro li");
+    lis.forEach(function(li){ li.classList.remove("in"); });
+    lis.forEach(function(li, i){
+      setTimeout(function(){ li.classList.add("in"); }, reduced ? 0 : 250 + i * 420);
+    });
+  }
+  function closeDetail(){
+    issueDetail.hidden = true;
+    issuesList.hidden = false;
+  }
+  liveRow.addEventListener("click", openDetail);
+  document.getElementById("back-to-list").addEventListener("click", closeDetail);
+
+  document.getElementById("accept").addEventListener("click", function(){
+    consent.classList.remove("show");
+    toast.textContent = "Report sent · dp_rep_8k2f";
+    toast.classList.add("show");
+    setTimeout(function(){ toast.classList.remove("show"); }, 2200);
+
+    // build masked network row from what the user actually typed
+    var emailRaw = document.getElementById("email").value;
+    var cardRaw = document.getElementById("card").value.replace(/\D/g, "");
+    var cvvRaw = document.getElementById("cvv").value.replace(/\D/g, "");
+    var netrow = document.getElementById("netrow");
+    netrow.innerHTML = 'POST /api/orders\n{ "email": "<span class="mask">' + "●".repeat(Math.max(emailRaw.length, 3)) +
+      '</span>",   <span style="opacity:.55">// shape-masked</span>\n  "card": "<span class="mask">' + "●".repeat(Math.max(cardRaw.length, 4)) +
+      '</span>",\n  "cvv": "<span class="mask">' + "●".repeat(Math.max(cvvRaw.length, 3)) +
+      '</span>",\n  "items": [{ "sku": "NW-TRHD-45L", "qty": 1 }] }\n→ 500 Internal Server Error · 412 ms';
+
+    // new issue lands in the dashboard, then expands
+    closeDetail();
+    liveRow.hidden = false;
+    liveRow.classList.remove("arrive");
+    void liveRow.offsetWidth;
+    liveRow.classList.add("arrive");
+    listHint.classList.remove("armed");
+    hintText.textContent = "1 new report · deduped · triaged by agent";
+    liveRow.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    setTimeout(openDetail, reduced ? 0 : 1100);
+
+    thawTape(false);
+    tapeStatus.textContent = "RECORDING · REPORT UPLOADED";
+  });
+
+  document.getElementById("reset-demo").addEventListener("click", function(){
+    closeDetail();
+    liveRow.hidden = true;
+    listHint.classList.add("armed");
+    hintText.textContent = "waiting for user reports — run the checkout on the left";
+    goStep(0);
+    thawTape(true); tick("init", false);
+    document.getElementById("demo").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+  });
+
+  function escapeHtml(s){ return s.replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  /* ---------- masking playground ---------- */
+  var mCard = document.getElementById("m-card");
+  var mAadhaar = document.getElementById("m-aadhaar");
+  var mNotes = document.getElementById("m-notes");
+  var mOrder = document.getElementById("m-order");
+  var wire = document.getElementById("wire");
+
+  function luhnOk(num){
+    var s = 0, alt = false;
+    for (var i = num.length - 1; i >= 0; i--){
+      var d = parseInt(num[i], 10);
+      if (alt){ d *= 2; if (d > 9) d -= 9; }
+      s += d; alt = !alt;
+    }
+    return num.length >= 13 && num.length <= 19 && s % 10 === 0;
+  }
+  // Verhoeff tables for Aadhaar validation
+  var vd=[[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+  var vp=[[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+  function verhoeffOk(num){
+    if (num.length !== 12) return false;
+    var c = 0, rev = num.split("").reverse();
+    for (var i = 0; i < rev.length; i++) c = vd[c][vp[i % 8][parseInt(rev[i], 10)]];
+    return c === 0;
+  }
+  function bullets(n){ return "●".repeat(Math.max(n, 3)); }
+  function maskFreeText(s){
+    return escapeHtml(s)
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, function(m){ return '<span class="masked">' + bullets(m.length) + "</span>"; })
+      .replace(/\d[\d\s-]{11,22}\d/g, function(m){
+        var d = m.replace(/\D/g, "");
+        if (luhnOk(d) || verhoeffOk(d)) return '<span class="masked">' + bullets(d.length) + "</span>";
+        return m;
+      });
+  }
+  function maskDigits(raw){
+    var d = raw.replace(/\D/g, "");
+    if (luhnOk(d)) return { html: '<span class="masked">' + bullets(d.length) + "</span>", why: "luhn-valid card" };
+    if (verhoeffOk(d)) return { html: '<span class="masked">' + bullets(d.length) + "</span>", why: "aadhaar (verhoeff ok)" };
+    return { html: escapeHtml(raw), why: "no checksum match — visible" };
+  }
+  function renderWire(){
+    var card = maskDigits(mCard.value);
+    var aad = maskDigits(mAadhaar.value);
+    var order = maskDigits(mOrder.value);
+    wire.innerHTML =
+      '<span class="k">// what leaves the browser (on consent)</span>\n{\n' +
+      '  <span class="k">"card"</span>: "' + card.html + '",   <span class="k">// ' + card.why + "</span>\n" +
+      '  <span class="k">"aadhaar"</span>: "' + aad.html + '",   <span class="k">// ' + aad.why + "</span>\n" +
+      '  <span class="k">"notes"</span>: "' + maskFreeText(mNotes.value) + '",\n' +
+      '  <span class="k">"orderRef"</span>: "' + order.html + '"   <span class="k">// ' + order.why + "</span>\n}";
+  }
+  [mCard, mAadhaar, mNotes, mOrder].forEach(function(el){ el.addEventListener("input", renderWire); });
+  renderWire();
+
+  /* ---------- verification simulator ---------- */
+  var vDeploy = document.getElementById("v-deploy");
+  var vReset = document.getElementById("v-reset");
+  var vBar = document.getElementById("v-bar");
+  var vSessions = document.getElementById("v-sessions");
+  var vHours = document.getElementById("v-hours");
+  var vBadge = document.getElementById("v-badge");
+  var vStamp = document.getElementById("v-stamp");
+  var vTimer = null;
+
+  vDeploy.addEventListener("click", function(){
+    vDeploy.disabled = true;
+    vDeploy.textContent = "Watching live traffic…";
+    var n = 0, target = 50;
+    var stepMs = reduced ? 5 : 70;
+    vTimer = setInterval(function(){
+      n++;
+      vSessions.textContent = n;
+      vHours.textContent = Math.round(n / target * 72) + "h";
+      vBar.style.width = (n / target * 100) + "%";
+      if (n >= target){
+        clearInterval(vTimer);
+        vBadge.textContent = "VERIFIED FIXED";
+        vBadge.classList.remove("pending");
+        vBadge.classList.add("done");
+        vStamp.classList.add("show");
+        vDeploy.style.display = "none";
+        vReset.style.display = "inline";
+      }
+    }, stepMs);
+  });
+  vReset.addEventListener("click", function(){
+    clearInterval(vTimer);
+    vSessions.textContent = "0"; vHours.textContent = "0h"; vBar.style.width = "0%";
+    vBadge.textContent = "FIX PENDING · v1.4.2";
+    vBadge.classList.add("pending"); vBadge.classList.remove("done");
+    vStamp.classList.remove("show");
+    vDeploy.style.display = "inline-flex"; vDeploy.disabled = false; vDeploy.textContent = "Deploy v1.4.2";
+    vReset.style.display = "none";
+  });
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  if (!window.THREE) return;
+  var mount = document.getElementById("hero-3d");
+  if (!mount) return;
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var PAPER = 0xF7F9FB;
+  var colLight = new THREE.Color(0xD5DDE8);
+  var colInk = new THREE.Color(0x16233A);
+  var colOrange = new THREE.Color(0xFF4D1C);
+  var colSlate = new THREE.Color(0x9AA8BC);
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(mount.clientWidth, mount.clientHeight);
+  if (!reduced) renderer.domElement.style.cursor = "pointer";
+  mount.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(PAPER, 16, 36);
+
+  var camera = new THREE.PerspectiveCamera(38, mount.clientWidth / mount.clientHeight, 0.1, 100);
+  var rig = new THREE.Group();
+  scene.add(rig);
+  var camBase = new THREE.Vector3();
+
+  function layout(){
+    var mobile = mount.clientWidth < 860;
+    rig.position.set(mobile ? 0 : 3.6, mobile ? -1.6 : 0, 0);
+    camBase.set(rig.position.x + 1.1, 3.0, 11.6);
+  }
+  layout();
+
+  scene.add(new THREE.HemisphereLight(0xFFFFFF, 0xB9C6D8, 0.95));
+  var dir = new THREE.DirectionalLight(0xFFFFFF, 0.7);
+  dir.position.set(5, 8, 6);
+  scene.add(dir);
+
+  /* ---- the orange box ---- */
+  function faceTexture(){
+    var c = document.createElement("canvas"); c.width = 512; c.height = 256;
+    var g = c.getContext("2d");
+    g.fillStyle = "#FF4D1C"; g.fillRect(0, 0, 512, 256);
+    g.save(); g.beginPath(); g.rect(0, 0, 92, 256); g.clip();
+    g.strokeStyle = "rgba(255,255,255,.92)"; g.lineWidth = 15;
+    for (var x = -70; x < 210; x += 46){ g.beginPath(); g.moveTo(x, 280); g.lineTo(x + 130, -24); g.stroke(); }
+    g.restore();
+    g.fillStyle = "#FFFFFF";
+    g.font = "800 40px Archivo, Arial, sans-serif";
+    g.fillText("FLIGHT RECORDER", 122, 114);
+    g.font = "600 19px 'IBM Plex Mono', monospace";
+    g.fillText("DO NOT OPEN \u00B7 CONSENT REQ'D", 122, 158);
+    var t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    return t;
+  }
+  var sideMat = new THREE.MeshStandardMaterial({ color: 0xFF4D1C, roughness: 0.38, metalness: 0.06 });
+  var faceMat = new THREE.MeshStandardMaterial({ map: faceTexture(), roughness: 0.38, metalness: 0.06 });
+  var box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 1.35), [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]);
+  rig.add(box);
+  if (document.fonts && document.fonts.ready){
+    document.fonts.ready.then(function(){ faceMat.map = faceTexture(); faceMat.needsUpdate = true; });
+  }
+
+  /* ---- soft ground shadow ---- */
+  (function(){
+    var c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    var g = c.getContext("2d");
+    var gr = g.createRadialGradient(128, 128, 8, 128, 128, 122);
+    gr.addColorStop(0, "rgba(22,35,58,.20)"); gr.addColorStop(1, "rgba(22,35,58,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 9.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = -1.7;
+    rig.add(m);
+  })();
+
+  /* ---- rolling buffer ring ---- */
+  var SEG = 56, RADIUS = 3.3;
+  var segs = [], intens = new Float32Array(SEG);
+  var ring = new THREE.Group();
+  var segGeo = new THREE.BoxGeometry(0.14, 0.44, 0.62);
+  for (var i = 0; i < SEG; i++){
+    var mat = new THREE.MeshStandardMaterial({ color: 0xD5DDE8, roughness: 0.5 });
+    var s = new THREE.Mesh(segGeo, mat);
+    var a = (i / SEG) * Math.PI * 2;
+    s.position.set(Math.cos(a) * RADIUS, 0, Math.sin(a) * RADIUS);
+    s.lookAt(0, 0, 0);
+    ring.add(s); segs.push(s);
+  }
+  rig.add(ring);
+
+  /* ---- masking gate ---- */
+  var GATE_P = 0.62;
+  var START_X = -20, END_X = -RADIUS + 0.2;
+  var gate = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 1.66, 40),
+    new THREE.MeshBasicMaterial({ color: 0x94A3B8, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
+  );
+  gate.rotation.y = Math.PI / 2;
+  gate.position.set(START_X + (END_X - START_X) * GATE_P, 0.25, 0);
+  rig.add(gate);
+  var gatePulse = 0;
+
+  /* ---- event particle stream (funnel) ---- */
+  var N = mount.clientWidth < 860 ? 240 : 520;
+  var geo = new THREE.BufferGeometry();
+  var pos = new Float32Array(N * 3);
+  var col = new Float32Array(N * 3);
+  var P = new Array(N);
+  function setColor(k, c){ col[k*3] = c.r; col[k*3+1] = c.g; col[k*3+2] = c.b; }
+  function resetParticle(k, scatter){
+    var sensitive = Math.random() < 0.16;
+    P[k] = {
+      p: scatter ? Math.random() : 0,
+      speed: 0.05 + Math.random() * 0.075,
+      baseY: (Math.random() * 2 - 0.6) * 2.2,
+      baseZ: (Math.random() * 2 - 1) * 2.6,
+      phase: Math.random() * Math.PI * 2,
+      sensitive: sensitive,
+      masked: false
+    };
+    setColor(k, sensitive ? colOrange : colInk);
+  }
+  for (var j = 0; j < N; j++) resetParticle(j, true);
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  var points = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.09, vertexColors: true, transparent: true, opacity: 0.9, sizeAttenuation: true
+  }));
+  rig.add(points);
+
+  /* ---- report cube ---- */
+  var report = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.42, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xFF4D1C, roughness: 0.3, transparent: true })
+  );
+  report.visible = false;
+  rig.add(report);
+  var repStart = new THREE.Vector3(0, 0.4, 0), repEnd = new THREE.Vector3(7.5, 5.5, -3);
+
+  /* ---- state machine: record -> frozen -> launch -> record ---- */
+  var state = "record", stateT = 0, launchT = 0, nextError = 5.5;
+  function trip(){ if (state === "record"){ state = "frozen"; stateT = 0; } }
+  if (!reduced) renderer.domElement.addEventListener("click", trip);
+
+  var mx = 0, my = 0, px = 0, py = 0;
+  mount.addEventListener("pointermove", function(e){
+    var r = mount.getBoundingClientRect();
+    mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    my = ((e.clientY - r.top) / r.height) * 2 - 1;
+  });
+
+  var clock = new THREE.Clock();
+  var inView = true;
+  if ("IntersectionObserver" in window){
+    new IntersectionObserver(function(en){ inView = en[0].isIntersecting; }, { threshold: 0.02 }).observe(mount);
+  }
+
+  var head = 0;
+  function step(){
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+    stateT += dt;
+
+    px += (mx - px) * 0.045; py += (my - py) * 0.045;
+    camera.position.set(camBase.x + px * 0.8, camBase.y - py * 0.55, camBase.z);
+    camera.lookAt(rig.position.x, rig.position.y + 0.35, 0);
+
+    var frozen = state === "frozen";
+
+    /* ring rotation + write head sweep */
+    if (!frozen) ring.rotation.y += dt * 0.22;
+    head = (head + (frozen ? 0 : dt * 26)) % SEG;
+    var hi = Math.floor(head);
+    for (var i = 0; i < SEG; i++){
+      intens[i] *= Math.exp(-dt * 3.0);
+      if (i === hi && !frozen) intens[i] = 1;
+      var m = segs[i].material.color;
+      m.copy(colLight).lerp(colInk, Math.min(intens[i], 1));
+      if (frozen) m.lerp(colOrange, 0.78 + 0.22 * Math.sin(stateT * 14));
+    }
+
+    /* box float + freeze pulse */
+    box.position.y = 0.14 * Math.sin(t * 0.9);
+    box.rotation.y = 0.24 * Math.sin(t * 0.33);
+    box.scale.setScalar(frozen ? 1 + 0.045 * Math.sin(stateT * 18) * Math.exp(-stateT * 2) : 1);
+
+    /* particles: funnel in, mask at the gate */
+    var slow = frozen ? 0.18 : 1;
+    for (var k = 0; k < N; k++){
+      var q = P[k];
+      q.p += q.speed * dt * slow;
+      if (q.p >= 1){ resetParticle(k, false); q = P[k]; }
+      var conv = Math.pow(q.p, 1.5);
+      pos[k*3]   = START_X + (END_X - START_X) * q.p;
+      pos[k*3+1] = q.baseY * (1 - conv) + 0.25 + 0.1 * Math.sin(t * 2 + q.phase);
+      pos[k*3+2] = q.baseZ * (1 - conv);
+      if (q.sensitive && !q.masked && q.p > GATE_P){
+        q.masked = true; setColor(k, colSlate); gatePulse = 1;
+      }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
+
+    /* gate breathing */
+    gatePulse *= Math.exp(-dt * 4);
+    gate.scale.setScalar(1 + 0.05 * Math.sin(t * 2.6) + gatePulse * 0.22);
+    gate.material.opacity = 0.32 + gatePulse * 0.45;
+
+    /* error cycle */
+    if (state === "record" && t > nextError) trip();
+    if (state === "frozen" && stateT > 1.15){ state = "launch"; launchT = 0; report.visible = true; }
+    if (state === "launch"){
+      launchT += dt;
+      var lq = Math.min(launchT / 0.9, 1);
+      var e = 1 - Math.pow(1 - lq, 3);
+      report.position.lerpVectors(repStart, repEnd, e);
+      report.rotation.x += dt * 4; report.rotation.y += dt * 5;
+      report.scale.setScalar(1 - 0.45 * e);
+      report.material.opacity = 1 - e;
+      if (lq >= 1){ report.visible = false; state = "record"; nextError = t + 7 + Math.random() * 4; }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  function loop(){
+    requestAnimationFrame(loop);
+    if (!inView || document.hidden) return;
+    step();
+  }
+
+  window.addEventListener("resize", function(){
+    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    camera.aspect = mount.clientWidth / mount.clientHeight;
+    camera.updateProjectionMatrix();
+    layout();
+  });
+
+  if (reduced){
+    /* single styled frame, no motion */
+    intens[4] = 1; intens[5] = 0.7; intens[6] = 0.45;
+    step();
+  } else {
+    loop();
+  }
+})();
+</script>
+</body>
+</html>

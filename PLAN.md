@@ -27,16 +27,18 @@ Goal: `pnpm dev` boots everything; a request flows demo → ingest → postgres.
 
 Goal: the demo app maintains a rolling buffer and detects errors; everything observable via a debug overlay. Nothing leaves the browser.
 
-- [ ] 1.1 `packages/sdk` scaffold with tsup, ESM/CJS builds, size-limit config (30 kB core budget).
-- [ ] 1.2 `DebugPilotProvider` + context + `useDebugPilot` with the exact public surface in CLAUDE.md §4 (upload-dependent options may no-op for now).
-- [ ] 1.3 Circular replay buffer: lazy-load rrweb record; retain events for `bufferSeconds` with 5 MB cap; eviction drops to the previous full-snapshot boundary; request a fresh full snapshot when the buffer would otherwise start mid-stream.
-- [ ] 1.4 Network capture: fetch + XHR patch (axios rides on these) recording method, normalized URL, status, duration, truncated req/res bodies (16 kB) into a ring buffer. Patch must be idempotent and unwrappable (`pause`/`resume`).
-- [ ] 1.5 Console capture ring (log/warn/error, arg serialization with depth/size limits) + unhandled rejection listener.
-- [ ] 1.6 Breadcrumbs: auto (clicks with accessible-name extraction, route changes via history patch + popstate, form submits) + manual `addBreadcrumb`.
-- [ ] 1.7 Error triggers per config: HTTP status list, network failure, `window.onerror`/`unhandledrejection`, `DebugPilotErrorBoundary` component capturing React component stacks. Trigger freezes buffer into an immutable `PendingReport`.
-- [ ] 1.8 Dev-only debug overlay (`debug: true`) showing buffer size, event counts, last breadcrumbs, trigger log — this is the phase's verification tool.
+- [x] 1.1 `packages/sdk` scaffold with tsup, ESM/CJS builds, size-limit config (30 kB core budget). Verified: 22.88 kB raw / 4.41 kB brotli, well under budget; `rrweb` marked external + size-limit-ignored since it's lazy-loaded.
+- [x] 1.2 `DebugPilotProvider` + context + `useDebugPilot` with the exact public surface in CLAUDE.md §4 (upload-dependent options may no-op for now).
+- [x] 1.3 Circular replay buffer: lazy-load rrweb record; retain events for `bufferSeconds` with 5 MB cap; eviction drops to the previous full-snapshot boundary; request a fresh full snapshot when the buffer would otherwise start mid-stream.
+- [x] 1.4 Network capture: fetch + XHR patch (axios rides on these) recording method, normalized URL, status, duration, truncated req/res bodies (16 kB) into a ring buffer. Patch must be idempotent and unwrappable (`pause`/`resume`).
+- [x] 1.5 Console capture ring (log/warn/error, arg serialization with depth/size limits) + unhandled rejection listener.
+- [x] 1.6 Breadcrumbs: auto (clicks with accessible-name extraction, route changes via history patch + popstate, form submits) + manual `addBreadcrumb`. Click capture verified live in the demo; route-change/form-submit paths are implemented and unit-adjacent but not yet exercised live (the demo wizard is single-view state, not real navigation/native form submits).
+- [x] 1.7 Error triggers per config: HTTP status list, network failure, `window.onerror`/`unhandledrejection`, `DebugPilotErrorBoundary` component capturing React component stacks. Trigger freezes buffer into an immutable `PendingReport`. HTTP + unhandled-exception triggers verified live; `DebugPilotErrorBoundary`'s componentDidCatch path is wired but not yet exercised live (no demo scenario throws during render).
+- [x] 1.8 Dev-only debug overlay (`debug: true`) showing buffer size, event counts, last breadcrumbs, trigger log — this is the phase's verification tool. Verified live via `?debug=1`.
 
 **Acceptance:** In demo with `?bug=500`, submitting freezes a PendingReport containing: rrweb events spanning ≤ bufferSeconds, the failing network entry plus preceding calls, breadcrumbs for each wizard step, correct trigger discriminant. Buffer memory stays under cap during a 10-minute soak (scripted). Unit tests: buffer eviction, fetch patch idempotency, breadcrumb accessible-name extraction.
+
+**Status:** Verified live in-browser via `?debug=1&bug=500`: submitting froze a `PendingReport` with the correct `http` trigger (status 500, matching `networkEntryId`, `normalizedEndpoint: "/api/submit"`), the failing network entry (method/status/truncated bodies all correct), 3 breadcrumbs matching the wizard clicks, 154 rrweb replay events, and correct `environment`. Also verified `?bug=crash`: an unhandled promise rejection correctly produced an `exception` trigger (`TypeError`, message, stack) and was dual-logged into the console ring. 37 unit tests pass across `ringBuffer`, `replayEviction` (including the full-snapshot-boundary eviction logic, where testing caught and fixed two real bugs — a `.bind()` that broke fetch-unpatch referential equality, and a `needsFreshSnapshot` check that didn't account for rrweb's Meta+FullSnapshot pair), `network` (idempotency + `normalizeUrl`), `breadcrumbs` (`getAccessibleName`), and `triggers`. `pnpm build`/`test`/`typecheck`/`lint` all green across all 8 workspace packages; SDK core is 22.88 kB raw / 4.41 kB brotli. **Not yet done:** the scripted 10-minute memory-soak test, and live exercise of the form-submit/route-change breadcrumb paths and the `DebugPilotErrorBoundary` render-error path (all implemented, just not hit by the current demo flow).
 
 ---
 

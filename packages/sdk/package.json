@@ -24,13 +24,17 @@
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0"
   },
+  "//rrweb": "Decided in CLAUDE.md's tech stack table (record-only, lazy-loaded). Dynamically imported in replayBuffer.ts and marked external in tsup.config.ts + size-limit's ignore list, so it never lands in dist/index.js or counts against the 30kB core budget — cost is paid by the consuming app's bundler only once replay capture actually starts.",
   "dependencies": {
     "@debugpilot/masking": "workspace:*",
-    "@debugpilot/shared": "workspace:*"
+    "@debugpilot/shared": "workspace:*",
+    "rrweb": "^2.0.0-alpha.4"
   },
   "devDependencies": {
+    "@rrweb/types": "^2.0.0-alpha.17",
     "@size-limit/preset-small-lib": "^11.1.6",
     "@types/react": "^18.3.11",
+    "jsdom": "^25.0.1",
     "react": "^18.3.1",
     "size-limit": "^11.1.6",
     "tsup": "^8.3.0",
@@ -41,7 +45,7 @@
     {
       "path": "dist/index.js",
       "limit": "30 kB",
-      "ignore": ["react"]
+      "ignore": ["react", "rrweb"]
     }
   ]
 }

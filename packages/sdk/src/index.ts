@@ -1,2 +1,17 @@
-// DebugPilotProvider / useDebugPilot land in Phase 1 (see PLAN.md §4, CLAUDE.md §4).
-export const SDK_PACKAGE_VERSION = "0.0.0";
+export { DebugPilotProvider, useDebugPilot } from "./context.js";
+export { DebugPilotErrorBoundary } from "./ErrorBoundary.js";
+export type { DebugPilotErrorBoundaryProps } from "./ErrorBoundary.js";
+
+export type {
+  CaptureConfig,
+  ConsentConfig,
+  ConsentMode,
+  ConsentPromptProps,
+  DebugPilotContextValue,
+  DebugPilotProviderProps,
+  DebugPilotUser,
+  ErrorTriggersConfig,
+  MaskingConfig,
+  MaskingMode,
+  PendingReport
+} from "./types.js";

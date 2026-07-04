@@ -26,6 +26,13 @@ export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   apiKey: text("api_key").notNull().unique(),
+  // Per-project agent config (PLAN.md §5.6). Null/empty means "fall back to
+  // the apps/agent env-var default" (CLAUDE.md §7 blast radius / router) —
+  // these columns let a project override that default, they don't replace it.
+  conversionCriticalRoutes: jsonb("conversion_critical_routes").$type<string[]>(),
+  slackWebhookUrl: text("slack_webhook_url"),
+  verificationMinSessions: integer("verification_min_sessions"),
+  verificationMinHours: integer("verification_min_hours"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()
@@ -104,6 +111,37 @@ export const traceEvents = pgTable("trace_events", {
   status: text("status").notNull(),
   durationMs: integer("duration_ms"),
   output: jsonb("output"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+});
+
+// --- apps/studio auth (CLAUDE.md §3: "email magic-link (studio)") ---
+// v1 design: opaque, DB-backed tokens rather than JWTs — CLAUDE.md explicitly
+// defers JWT/JWKS pluggability, and an opaque token is revocable by deleting
+// the row (a self-signed JWT session can't be revoked without a blocklist).
+// There's no separate "studio user" table: any email that redeems a valid
+// magic link gets a session and can see every project (no per-user project
+// ACLs in v1 — this is a small internal dashboard, not a multi-tenant SaaS).
+
+export const magicLinks = pgTable("magic_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  // sha256 of the raw token; only the hash is stored so a DB read alone
+  // can't be used to forge a login (mirrors how project API keys work).
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+});
+
+export const studioSessions = pgTable("studio_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull().unique(),
+  email: text("email").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()

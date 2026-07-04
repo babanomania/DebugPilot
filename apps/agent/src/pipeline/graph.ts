@@ -4,11 +4,11 @@ import { z } from "zod";
 import { BreadcrumbSchema, ErrorTriggerSchema, NetworkEntrySchema } from "@debugpilot/shared";
 import type { IssueNotification } from "@debugpilot/shared";
 import { db, issues, reports as reportsTable } from "../db.js";
-import { env } from "../env.js";
 import { attachOrCreateIssue } from "./deduper.js";
 import { computeSignature } from "./signature.js";
 import { buildEnrichedTimeline, type EnrichedTimeline } from "./enricher.js";
 import { computeBlastRadius, fetchReportsMetaForIssue, type BlastRadiusResult } from "./blastRadius.js";
+import { fetchProjectSettings } from "./projectSettings.js";
 import { triageIssue, type TriageOutcome } from "./triager.js";
 import { reportIssue, type ReporterResult } from "./reporter.js";
 import { generateScripts, type ScriptGenResult } from "./scriptgen.js";
@@ -88,9 +88,12 @@ async function blastRadiusNode(state: PipelineStateType): Promise<Partial<Pipeli
   return traceNode(state.reportId, "blastRadius", async () => {
     const trigger = ErrorTriggerSchema.parse(state.report.trigger);
     const normalizedEndpoint = trigger.kind === "http" ? trigger.normalizedEndpoint : undefined;
-    const meta = await fetchReportsMetaForIssue(state.issueId);
+    const [meta, settings] = await Promise.all([
+      fetchReportsMetaForIssue(state.issueId),
+      fetchProjectSettings(state.report.projectId)
+    ]);
     return {
-      blastRadius: computeBlastRadius(meta, normalizedEndpoint, env.conversionCriticalRoutes)
+      blastRadius: computeBlastRadius(meta, normalizedEndpoint, settings.conversionCriticalRoutes)
     };
   });
 }
@@ -149,7 +152,8 @@ async function persistAndRouteNode(state: PipelineStateType): Promise<Partial<Pi
         summary: state.reporterResult.summary,
         studioUrl: buildStudioIssueUrl(state.issueId)
       };
-      await sendSlackNotification(notification);
+      const settings = await fetchProjectSettings(state.report.projectId);
+      await sendSlackNotification(notification, settings.slackWebhookUrl);
     }
 
     return {};

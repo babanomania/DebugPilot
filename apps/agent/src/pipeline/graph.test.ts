@@ -79,28 +79,34 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  const issueRows = await db
-    .select({ id: issues.id })
-    .from(issues)
-    .where(inArray(issues.projectId, createdProjectIds));
-  const issueIds = issueRows.map((row) => row.id);
-  if (issueIds.length > 0) {
-    await db.delete(issueReports).where(inArray(issueReports.issueId, issueIds));
-    await db.delete(issues).where(inArray(issues.id, issueIds));
-  }
+  // A failed delete partway through this cleanup previously left orphaned
+  // projects/reports/trace_events rows behind in the shared dev Postgres
+  // (no test-DB isolation exists yet) — sql.end() must still run either way.
+  try {
+    const issueRows = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(inArray(issues.projectId, createdProjectIds));
+    const issueIds = issueRows.map((row) => row.id);
+    if (issueIds.length > 0) {
+      await db.delete(issueReports).where(inArray(issueReports.issueId, issueIds));
+      await db.delete(issues).where(inArray(issues.id, issueIds));
+    }
 
-  const reportRows = await db
-    .select({ id: reports.id })
-    .from(reports)
-    .where(inArray(reports.projectId, createdProjectIds));
-  const reportIds = reportRows.map((row) => row.id);
-  if (reportIds.length > 0) {
-    await db.delete(traceEvents).where(inArray(traceEvents.reportId, reportIds));
-  }
+    const reportRows = await db
+      .select({ id: reports.id })
+      .from(reports)
+      .where(inArray(reports.projectId, createdProjectIds));
+    const reportIds = reportRows.map((row) => row.id);
+    if (reportIds.length > 0) {
+      await db.delete(traceEvents).where(inArray(traceEvents.reportId, reportIds));
+    }
 
-  await db.delete(reports).where(inArray(reports.projectId, createdProjectIds));
-  await db.delete(projects).where(inArray(projects.id, createdProjectIds));
-  await sql.end();
+    await db.delete(reports).where(inArray(reports.projectId, createdProjectIds));
+    await db.delete(projects).where(inArray(projects.id, createdProjectIds));
+  } finally {
+    await sql.end();
+  }
 });
 
 describe("golden-path pipeline (bug=500)", () => {

@@ -42,20 +42,24 @@ beforeEach(async () => {
 afterAll(async () => {
   // This suite hits the real dev Postgres (no test DB isolation configured
   // yet) — clean up everything it created so repeated runs don't pollute
-  // `projects` with hundreds of throwaway rows.
-  const issueRows = await db
-    .select({ id: issues.id })
-    .from(issues)
-    .where(inArray(issues.projectId, createdProjectIds));
-  const issueIds = issueRows.map((row) => row.id);
-  if (issueIds.length > 0) {
-    await db.delete(issueReports).where(inArray(issueReports.issueId, issueIds));
-    await db.delete(issues).where(inArray(issues.id, issueIds));
+  // `projects` with hundreds of throwaway rows. sql.end() must still run
+  // even if a delete throws partway (a prior version of this hook left
+  // orphaned rows behind exactly that way — see graph.test.ts's afterAll).
+  try {
+    const issueRows = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(inArray(issues.projectId, createdProjectIds));
+    const issueIds = issueRows.map((row) => row.id);
+    if (issueIds.length > 0) {
+      await db.delete(issueReports).where(inArray(issueReports.issueId, issueIds));
+      await db.delete(issues).where(inArray(issues.id, issueIds));
+    }
+    await db.delete(reports).where(inArray(reports.projectId, createdProjectIds));
+    await db.delete(projects).where(inArray(projects.id, createdProjectIds));
+  } finally {
+    await sql.end();
   }
-  await db.delete(reports).where(inArray(reports.projectId, createdProjectIds));
-  await db.delete(projects).where(inArray(projects.id, createdProjectIds));
-
-  await sql.end();
 });
 
 describe("attachOrCreateIssue", () => {

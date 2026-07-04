@@ -130,14 +130,25 @@ Live verification performed (via curl against a running `apps/ingest` + `apps/ag
 
 Goal: a dev can go from Slack link → watch the masked replay → copy the script.
 
-- [ ] 5.1 Next.js app scaffold, magic-link auth (dev: console-logged link), project switcher.
-- [ ] 5.2 Issues list: state, severity, layer, user count, sparkline of report frequency, regression badge. Filters by state/layer/severity.
-- [ ] 5.3 Issue detail: AI summary, repro steps with timeline highlighting, script viewer (refined ⇄ deterministic toggle, copy button), pipeline trace (per-node status/duration), attached reports list.
-- [ ] 5.4 Replay viewer: `rrweb-player` with the unified timeline as a scrubber track — breadcrumbs, network calls, and the trigger marked; clicking a repro step seeks the player.
-- [ ] 5.5 State transitions UI: mark `fix_pending` with a version input; reopen/verified badges render from agent-driven transitions.
-- [ ] 5.6 Project settings: API keys, conversion-critical routes, Slack webhook URL, verification thresholds (N sessions / window).
+- [x] 5.1 Next.js app scaffold, magic-link auth (dev: console-logged link), project switcher.
+- [x] 5.2 Issues list: state, severity, layer, user count, sparkline of report frequency, regression badge. Filters by state/layer/severity.
+- [x] 5.3 Issue detail: AI summary, repro steps with timeline highlighting, script viewer (refined ⇄ deterministic toggle, copy button), pipeline trace (per-node status/duration), attached reports list.
+- [x] 5.4 Replay viewer: unified timeline as a scrubber track — breadcrumbs, network calls, and the trigger marked; clicking a repro step seeks the player.
+- [x] 5.5 State transitions UI: mark `fix_pending` with a version input; reopen/verified badges render from agent-driven transitions.
+- [x] 5.6 Project settings: API keys, conversion-critical routes, Slack webhook URL, verification thresholds (N sessions / window).
 
-**Acceptance:** e2e: seeded issue → open studio → replay plays masked session, seeking via repro step works → mark `fix_pending("1.1.0")` persists. Lighthouse perf on issues list ≥ 85 locally.
+**Status:** All acceptance criteria verified live: real magic-link login, real issues from the seeded demo project, a real rrweb replay recorded via an actual browser session through `apps/demo` (not synthetic test data — see below), seeking via a repro step, `mark fix_pending("1.1.0")` persisting to Postgres and reflected immediately in the UI, and a production-build Lighthouse performance run on the issues list scoring **99/100** (via Playwright's bundled Chrome for Testing, since no system Chrome was available) — well above the ≥85 bar. Tailwind v4, matching apps/demo's dark-mode approach (class-based, localStorage-persisted, system-preference default).
+
+Auth is a standard opaque-token/session-cookie design (magic_links + studio_sessions tables, sha256-hashed tokens, no JWT) — CLAUDE.md's note to "mirror Alpona's auth interface shape" couldn't be followed since no Alpona reference is accessible from this repo or elsewhere; the user confirmed proceeding with a standard design instead.
+
+5.6 also required a small Phase-4 amendment: `apps/agent`'s blast-radius/router nodes previously read `CONVERSION_CRITICAL_ROUTES`/`SLACK_WEBHOOK_URL` only from env vars (flagged as a known gap in Phase 4's status notes). They now read per-project overrides from new `projects` columns first, falling back to the env vars as a global default — `apps/agent/src/pipeline/projectSettings.ts`.
+
+Real bugs found and fixed via live verification (again, unit tests alone missed all of these):
+- `useState(() => getInitialTheme())`'s lazy initializer touched `window` during Next.js's server-render pass of the "use client" ThemeToggle — crashed every page load. Fixed by defaulting state to a fixed SSR-safe value and reading the real theme only inside a client-only `useEffect`, never writing back to localStorage until the user actually toggles.
+- The dark-mode init script mutating `<html class="dark">` before hydration triggered a "extra attributes from the server" hydration warning — fixed with `suppressHydrationWarning` on `<html>` (the standard, intentional fix for this exact pattern).
+- **`rrweb-player` (the Svelte-compiled wrapper) never actually initializes its internal Controller/Replayer bindings in this Next.js/React embedding** — every imperative call (`.goto()`) threw `Cannot read properties of undefined`, reproducibly, including against a real recording captured through a real browser session (not just malformed test data — this was checked explicitly by recording a genuine session and confirming the failure persisted). Root-caused by inspecting the compiled Svelte output and the live component's internal `$$.ctx` array to confirm the `replayer`/`controller` bindings were simply never set. Fixed by dropping `rrweb-player` entirely and driving the framework-agnostic `rrweb` `Replayer` class directly (`root` config option, `.play()`/`.pause(offset)`), with a small hand-built play/pause control and scrubber replacing rrweb-player's non-functional built-in UI.
+- Test-suite hygiene debris (found via studio's own project switcher, which surfaced ~90 leftover `dedup-test-*`/`golden-path-*` projects from earlier Phase 4 runs whose cleanup hooks hadn't run to completion) was purged from the dev database.
+- Verified per-project critical-route override end-to-end against the real running agent worker — first attempt showed `isConversionCriticalRoute: false` even after saving the setting in studio; root cause was a stale compiled `dist/` and an already-running worker process that predated the code change, not a logic bug. Rebuilding and restarting the worker resolved it, confirmed via a fresh fixture report.
 
 ---
 

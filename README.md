@@ -15,6 +15,12 @@ DebugPilot exists so that never happens to you again.
 | Close the ticket. Hope. | The issue stays open until real production traffic on the fixed version proves the bug is gone — and reopens itself, with evidence attached, if it isn't |
 | Record everyone, always; let legal find out later | No session data leaves the browser without an explicit, per-incident "yes" from the user |
 
+## The demo, in 23 seconds
+
+https://github.com/babanomania/DebugPilot/raw/main/marketing/product-demo.mp4
+
+*Worst bug ticket ever → user consents → repro steps and a Playwright test write themselves → the fix verifies itself in production.* ([marketing/product-demo.mp4](marketing/product-demo.mp4))
+
 ```
 "Something went wrong — share the last 2 minutes with the dev team?"
                               │

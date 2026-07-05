@@ -7,6 +7,7 @@ import { ScriptViewer } from "@/components/ScriptViewer";
 import { PipelineTrace } from "@/components/PipelineTrace";
 import { AttachedReports } from "@/components/AttachedReports";
 import { MarkFixedForm } from "@/components/MarkFixedForm";
+import { VerificationProgress } from "@/components/VerificationProgress";
 
 export default async function IssueDetailPage({
   params
@@ -18,7 +19,7 @@ export default async function IssueDetailPage({
     notFound();
   }
 
-  const { issue, attachedReports, latestReportId, timeline, traceEvents } = detail;
+  const { issue, attachedReports, latestReportId, timeline, traceEvents, verificationProgress } = detail;
   const reproSteps = (issue.reproSteps as Array<{ step: number; description: string; timelineLine: number }> | null) ?? [];
 
   return (
@@ -45,6 +46,10 @@ export default async function IssueDetailPage({
         </div>
         <MarkFixedForm issueId={issue.id} currentFixVersion={issue.fixVersion} />
       </div>
+
+      {verificationProgress && issue.fixVersion && (
+        <VerificationProgress progress={verificationProgress} fixVersion={issue.fixVersion} />
+      )}
 
       {latestReportId && (
         <section>

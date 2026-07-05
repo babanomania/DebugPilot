@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { db, issueReports, issues, reports, traceEvents } from "./db";
 import { buildReportTimeline, type TimelineLine } from "./timeline";
+import { fetchVerificationProgress, type VerificationProgress } from "./verificationProgress";
 
 export interface ReproStep {
   step: number;
@@ -30,6 +31,8 @@ export interface IssueDetail {
   latestReportId: string | null;
   timeline: TimelineLine[];
   traceEvents: TraceEventRow[];
+  /** Only set while the issue is fix_pending — same shape apps/agent's cron evaluates (PLAN.md §6.4). */
+  verificationProgress: VerificationProgress | null;
 }
 
 export async function fetchIssueDetail(issueId: string): Promise<IssueDetail | null> {
@@ -77,5 +80,21 @@ export async function fetchIssueDetail(issueId: string): Promise<IssueDetail | n
       .orderBy(traceEvents.createdAt);
   }
 
-  return { issue, attachedReports, latestReportId, timeline, traceEvents: traceEventRows };
+  const verificationProgress =
+    issue.state === "fix_pending" && issue.fixVersion && issue.fixPendingAt
+      ? await fetchVerificationProgress({
+          projectId: issue.projectId,
+          fixVersion: issue.fixVersion,
+          fixPendingAt: issue.fixPendingAt
+        })
+      : null;
+
+  return {
+    issue,
+    attachedReports,
+    latestReportId,
+    timeline,
+    traceEvents: traceEventRows,
+    verificationProgress
+  };
 }

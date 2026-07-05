@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { DebugPilotErrorBoundary, DebugPilotProvider } from "@debugpilot/react";
 import type { ConsentMode } from "@debugpilot/react";
 import { App } from "./App";
+import { getAppVersion } from "./version";
 import "./index.css";
 
 const params = new URLSearchParams(window.location.search);
@@ -16,7 +17,7 @@ createRoot(document.getElementById("root")!).render(
     <DebugPilotProvider
       projectKey="dp_live_demo123"
       endpoint="http://localhost:4000"
-      appVersion="1.0.0"
+      appVersion={getAppVersion()}
       bufferSeconds={120}
       debug={debug}
       masking={{ mode: "smart", patterns: "in" }}

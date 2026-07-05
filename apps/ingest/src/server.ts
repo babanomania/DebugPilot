@@ -5,6 +5,7 @@ import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod
 import { env } from "./env.js";
 import { reportRoutes } from "./routes/reports.js";
 import { internalRoutes } from "./routes/internal.js";
+import { heartbeatRoutes } from "./routes/heartbeat.js";
 import { sweepOrphanReports } from "./orphanSweep.js";
 
 const app = Fastify({ logger: true, bodyLimit: env.bodyLimitBytes });
@@ -29,6 +30,7 @@ app.get("/healthz", async () => ({ ok: true }));
 
 await app.register(reportRoutes);
 await app.register(internalRoutes);
+await app.register(heartbeatRoutes);
 
 const orphanSweepTimer = setInterval(() => {
   sweepOrphanReports().catch((err) => app.log.error(err, "orphan sweep failed"));

@@ -25,6 +25,7 @@ import { buildEnvironment } from "./environment.js";
 import { DebugOverlay } from "./DebugOverlay.js";
 import { TriggerDebouncer } from "./debounce.js";
 import { uploadReport } from "./upload/uploadReport.js";
+import { sendHeartbeat } from "./upload/heartbeat.js";
 import { DefaultConsentPrompt } from "./consent/DefaultConsentPrompt.js";
 import { ReportSentToast } from "./consent/ReportSentToast.js";
 import {
@@ -201,6 +202,12 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     if (captureConfig.network) {
       cleanups.push(
         patchNetwork({
+          // The SDK's own traffic to its own ingest endpoint (heartbeat,
+          // report/replay uploads) must never show up in the user's own
+          // network buffer/timeline — see the comment on ignoreUrlPrefixes.
+          ignoreUrlPrefixes: uploadOptionsRef.current.endpoint
+            ? [uploadOptionsRef.current.endpoint]
+            : [],
           onEntry: (entry) => {
             const maskedEntry: NetworkEntry = {
               ...entry,
@@ -271,6 +278,18 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
 
     return () => cleanups.forEach((cleanup) => cleanup());
   }, [paused, captureConfig.network, captureConfig.console, captureConfig.replay, processTrigger]);
+
+  // One ping per session start, not tied to pause/resume or config changes —
+  // deliberately separate from the capture-setup effect above (PLAN.md §6.1).
+  useEffect(() => {
+    const options = uploadOptionsRef.current;
+    if (!options.endpoint) return;
+    void sendHeartbeat({
+      endpoint: options.endpoint,
+      projectKey: options.projectKey,
+      appVersion: options.appVersion
+    });
+  }, []);
 
   const triggerBoundary = useCallback(
     (errorName: string, message: string, componentStack?: string) => {

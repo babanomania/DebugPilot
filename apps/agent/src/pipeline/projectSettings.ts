@@ -5,6 +5,8 @@ import { env } from "../env.js";
 export interface ProjectSettings {
   conversionCriticalRoutes: string[];
   slackWebhookUrl: string | undefined;
+  verificationMinSessions: number;
+  verificationMinHours: number;
 }
 
 /**
@@ -16,7 +18,9 @@ export async function fetchProjectSettings(projectId: string): Promise<ProjectSe
   const [project] = await db
     .select({
       conversionCriticalRoutes: projects.conversionCriticalRoutes,
-      slackWebhookUrl: projects.slackWebhookUrl
+      slackWebhookUrl: projects.slackWebhookUrl,
+      verificationMinSessions: projects.verificationMinSessions,
+      verificationMinHours: projects.verificationMinHours
     })
     .from(projects)
     .where(eq(projects.id, projectId))
@@ -27,6 +31,8 @@ export async function fetchProjectSettings(projectId: string): Promise<ProjectSe
       project?.conversionCriticalRoutes && project.conversionCriticalRoutes.length > 0
         ? project.conversionCriticalRoutes
         : env.conversionCriticalRoutes,
-    slackWebhookUrl: project?.slackWebhookUrl ?? env.slackWebhookUrl
+    slackWebhookUrl: project?.slackWebhookUrl ?? env.slackWebhookUrl,
+    verificationMinSessions: project?.verificationMinSessions ?? env.verificationMinSessions,
+    verificationMinHours: project?.verificationMinHours ?? env.verificationMinHours
   };
 }

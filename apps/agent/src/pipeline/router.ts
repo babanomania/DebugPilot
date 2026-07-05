@@ -12,11 +12,25 @@ interface SlackWebhookPayload {
   blocks: SlackBlock[];
 }
 
+const EVENT_TITLES: Record<IssueNotification["event"], string> = {
+  issue_created: ":bug: New issue",
+  regression_reopened: ":red_circle: Regression reopened",
+  verified_fixed: ":white_check_mark: Verified fixed"
+};
+
 export function buildSlackPayload(notification: IssueNotification): SlackWebhookPayload {
-  const title =
-    notification.event === "regression_reopened"
-      ? ":red_circle: Regression reopened"
-      : ":bug: New issue";
+  const title = EVENT_TITLES[notification.event];
+
+  const fields = [
+    { type: "mrkdwn", text: `*Layer:*\n${notification.layer}` },
+    { type: "mrkdwn", text: `*Severity:*\n${notification.severity}` },
+    { type: "mrkdwn", text: `*Studio:*\n<${notification.studioUrl}|Open issue>` }
+  ];
+  if (notification.reportId) {
+    // PLAN.md §6.2: regression notifications attach the specific report that
+    // caused the reopen.
+    fields.push({ type: "mrkdwn", text: `*New report:*\n${notification.reportId}` });
+  }
 
   return {
     text: `${title}: ${notification.summary}`,
@@ -25,14 +39,7 @@ export function buildSlackPayload(notification: IssueNotification): SlackWebhook
         type: "section",
         text: { type: "mrkdwn", text: `*${title}*\n${notification.summary}` }
       },
-      {
-        type: "section",
-        fields: [
-          { type: "mrkdwn", text: `*Layer:*\n${notification.layer}` },
-          { type: "mrkdwn", text: `*Severity:*\n${notification.severity}` },
-          { type: "mrkdwn", text: `*Studio:*\n<${notification.studioUrl}|Open issue>` }
-        ]
-      }
+      { type: "section", fields }
     ]
   };
 }
@@ -58,6 +65,6 @@ export async function sendSlackNotification(
   }
 }
 
-export function buildStudioIssueUrl(issueId: string): string {
-  return `${env.studioBaseUrl}/issues/${issueId}`;
+export function buildStudioIssueUrl(projectId: string, issueId: string): string {
+  return `${env.studioBaseUrl}/p/${projectId}/issues/${issueId}`;
 }

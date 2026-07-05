@@ -11,6 +11,10 @@
     "./db/client": {
       "types": "./dist/db/client.d.ts",
       "import": "./dist/db/client.js"
+    },
+    "./db/verification": {
+      "types": "./dist/db/verificationQueries.d.ts",
+      "import": "./dist/db/verificationQueries.js"
     }
   },
   "scripts": {

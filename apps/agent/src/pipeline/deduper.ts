@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
+import { isVersionAtLeast } from "@debugpilot/shared";
 import { db, issueReports, issues } from "../db.js";
-import { isVersionAtLeast } from "./version.js";
 
 export interface DeduperInput {
   reportId: string;

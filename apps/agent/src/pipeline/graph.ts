@@ -150,7 +150,8 @@ async function persistAndRouteNode(state: PipelineStateType): Promise<Partial<Pi
         layer: state.triage.layer,
         severity: state.triage.severity,
         summary: state.reporterResult.summary,
-        studioUrl: buildStudioIssueUrl(state.issueId)
+        studioUrl: buildStudioIssueUrl(state.report.projectId, state.issueId),
+        reportId: state.regression ? state.reportId : undefined
       };
       const settings = await fetchProjectSettings(state.report.projectId);
       await sendSlackNotification(notification, settings.slackWebhookUrl);

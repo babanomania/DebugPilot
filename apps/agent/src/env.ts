@@ -1,3 +1,5 @@
+import { DEFAULT_VERIFICATION_MIN_HOURS, DEFAULT_VERIFICATION_MIN_SESSIONS } from "@debugpilot/shared";
+
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
   if (value === undefined) {
@@ -24,13 +26,19 @@ export const env = {
   model: required("DP_MODEL", "gpt-4o"),
   slackWebhookUrl: process.env.SLACK_WEBHOOK_URL,
   // Normalized-endpoint allowlist for blast-radius scoring (CLAUDE.md §7).
-  // No per-project settings table exists yet, so this is env-configured.
+  // Global default — a project can override this via studio (PLAN.md §5.6),
+  // see projectSettings.ts.
   conversionCriticalRoutes: (process.env.CONVERSION_CRITICAL_ROUTES ?? "")
     .split(",")
     .map((route) => route.trim())
     .filter((route) => route.length > 0),
   // Verification rule (CLAUDE.md §6): fix_pending -> verified_fixed after
-  // N clean sessions on appVersion >= fixVersion over >= 72h.
-  verificationMinSessions: Number(process.env.VERIFICATION_MIN_SESSIONS ?? 50),
-  verificationMinHours: Number(process.env.VERIFICATION_MIN_HOURS ?? 72)
+  // N clean sessions on appVersion >= fixVersion over >= 72h. Global default —
+  // a project can override both via studio (PLAN.md §5.6/§6.4).
+  verificationMinSessions: Number(
+    process.env.VERIFICATION_MIN_SESSIONS ?? DEFAULT_VERIFICATION_MIN_SESSIONS
+  ),
+  verificationMinHours: Number(process.env.VERIFICATION_MIN_HOURS ?? DEFAULT_VERIFICATION_MIN_HOURS),
+  // How often the verification cron sweeps fix_pending issues (PLAN.md §6.2).
+  verificationSweepIntervalMs: Number(process.env.VERIFICATION_SWEEP_INTERVAL_MS ?? 30 * 60_000)
 };

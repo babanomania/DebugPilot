@@ -61,4 +61,22 @@ describe("patchNetwork idempotency", () => {
     expect(entries[0]!.normalizedUrl).toBe("/api/thing");
     expect(entries[0]!.status).toBe(200);
   });
+
+  it("excludes fetch calls to an ignored URL prefix (SDK's own heartbeat/upload traffic), but still performs them", async () => {
+    const entries: NetworkEntry[] = [];
+    const fakeResponse = () => Promise.resolve(new Response("ok", { status: 200 }));
+    window.fetch = vi.fn(fakeResponse);
+
+    patchNetwork({
+      onEntry: (e) => entries.push(e),
+      ignoreUrlPrefixes: ["http://localhost:4000"]
+    });
+
+    const response = await window.fetch("http://localhost:4000/v1/heartbeat", { method: "POST" });
+    await window.fetch("/api/thing");
+
+    expect(response.status).toBe(200);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.normalizedUrl).toBe("/api/thing");
+  });
 });

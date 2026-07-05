@@ -6,3 +6,6 @@ export * from "./report.js";
 export * from "./api.js";
 export * from "./notification.js";
 export * from "./timeline.js";
+export * from "./heartbeat.js";
+export * from "./version.js";
+export * from "./verification.js";

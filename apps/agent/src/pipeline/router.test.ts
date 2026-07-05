@@ -10,7 +10,7 @@ const notification: IssueNotification = {
   layer: "backend",
   severity: "high",
   summary: "Submitting a quote fails with a 500 from the policy endpoint.",
-  studioUrl: "http://localhost:3000/issues/11111111-1111-1111-1111-111111111111"
+  studioUrl: "http://localhost:3000/p/22222222-2222-2222-2222-222222222222/issues/11111111-1111-1111-1111-111111111111"
 };
 
 describe("buildSlackPayload", () => {
@@ -28,6 +28,23 @@ describe("buildSlackPayload", () => {
     const created = buildSlackPayload({ ...notification, event: "issue_created" });
     expect(regression.text).toContain("Regression reopened");
     expect(created.text).toContain("New issue");
+  });
+
+  it("labels a verified-fixed event distinctly", () => {
+    const verified = buildSlackPayload({ ...notification, event: "verified_fixed" });
+    expect(verified.text).toContain("Verified fixed");
+  });
+
+  it("attaches the new report id for a regression, but not for other events", () => {
+    const withReport = buildSlackPayload({
+      ...notification,
+      event: "regression_reopened",
+      reportId: "33333333-3333-3333-3333-333333333333"
+    });
+    expect(JSON.stringify(withReport)).toContain("33333333-3333-3333-3333-333333333333");
+
+    const withoutReport = buildSlackPayload({ ...notification, event: "issue_created" });
+    expect(JSON.stringify(withoutReport)).not.toContain("New report");
   });
 });
 
@@ -67,7 +84,9 @@ describe("sendSlackNotification", () => {
 });
 
 describe("buildStudioIssueUrl", () => {
-  it("builds a deep link under the studio base URL", () => {
-    expect(buildStudioIssueUrl("abc-123")).toBe(`${env.studioBaseUrl}/issues/abc-123`);
+  it("builds a deep link under the studio base URL, scoped by project", () => {
+    expect(buildStudioIssueUrl("proj-1", "abc-123")).toBe(
+      `${env.studioBaseUrl}/p/proj-1/issues/abc-123`
+    );
   });
 });

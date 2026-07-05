@@ -74,6 +74,10 @@ export const issues = pgTable("issues", {
   severity: text("severity"),
   fixVersion: text("fix_version"),
   regression: boolean("regression").notNull().default(false),
+  // Set when studio marks the issue fix_pending (PLAN.md §6.2/§6.4) — distinct
+  // from updatedAt, which every triage re-run also overwrites, so this is the
+  // only reliable "how long has this been fix_pending" anchor.
+  fixPendingAt: timestamp("fix_pending_at", { withTimezone: true }),
   // Latest agent-pipeline output for this issue (CLAUDE.md §7 Reporter/ScriptGen).
   // Overwritten on every re-run, not versioned per-report — the studio issue
   // page always shows the pipeline's most recent read on the cluster.
@@ -97,6 +101,20 @@ export const issueReports = pgTable("issue_reports", {
   reportId: uuid("report_id")
     .notNull()
     .references(() => reports.id),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+});
+
+// Lightweight session ping (PLAN.md §6.1) — a traffic denominator for the fix
+// verification loop that doesn't require an actual error to occur. No content
+// beyond project + version: this is deliberately not a full report.
+export const heartbeats = pgTable("heartbeats", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id),
+  appVersion: text("app_version").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow()

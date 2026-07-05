@@ -35,6 +35,15 @@ function stringifyRequestBody(body: BodyInit | null | undefined): string | null 
 
 export interface NetworkCaptureOptions {
   onEntry: (entry: NetworkEntry) => void;
+  /**
+   * URL prefixes to exclude from capture entirely — the SDK's own traffic
+   * (heartbeat pings, report/replay uploads) to its own ingest endpoint.
+   * Without this, those calls end up in the user's network buffer/timeline
+   * alongside their real app traffic, which is both a privacy surface (SDK
+   * internals showing up in a bug report) and a correctness bug (shifts
+   * indices callers may rely on, e.g. "network[0] is the failing request").
+   */
+  ignoreUrlPrefixes?: string[];
 }
 
 interface PatchState {
@@ -57,6 +66,9 @@ export function patchNetwork(options: NetworkCaptureOptions): () => void {
   const originalXhrSend = XMLHttpRequest.prototype.send;
   state = { originalFetch, originalXhrOpen, originalXhrSend };
 
+  const ignoreUrlPrefixes = options.ignoreUrlPrefixes ?? [];
+  const isIgnored = (url: string): boolean => ignoreUrlPrefixes.some((prefix) => url.startsWith(prefix));
+
   window.fetch = async function patchedFetch(
     input: RequestInfo | URL,
     init?: RequestInit
@@ -65,6 +77,10 @@ export function patchNetwork(options: NetworkCaptureOptions): () => void {
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const url = input instanceof Request ? input.url : input.toString();
     const requestBody = truncateBody(stringifyRequestBody(init?.body ?? null));
+
+    if (isIgnored(url)) {
+      return originalFetch.call(window, input, init);
+    }
 
     try {
       const response = await originalFetch.call(window, input, init);
@@ -132,6 +148,9 @@ export function patchNetwork(options: NetworkCaptureOptions): () => void {
     body?: Document | XMLHttpRequestBodyInit | null
   ) {
     const meta = metaByXhr.get(this);
+    if (meta && isIgnored(meta.url)) {
+      return originalXhrSend.call(this, body ?? null);
+    }
     if (meta) {
       meta.startedAt = Date.now();
       meta.requestBody = truncateBody(typeof body === "string" ? body : body ? String(body) : null);

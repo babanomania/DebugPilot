@@ -14,7 +14,9 @@ vi.mock("./db/client.js", () => ({
   }
 }));
 
-const { requireProjectKey } = await import("./auth.js");
+const { requireInternalKey, requireProjectKey } = await import("./auth.js");
+// Matches env.ts's INTERNAL_API_KEY fallback default (no env var set in tests).
+const REAL_INTERNAL_KEY = "dev-internal-key-change-me";
 
 function fakeReply() {
   const calls: { code?: number; body?: unknown } = {};
@@ -64,5 +66,31 @@ describe("requireProjectKey", () => {
     await requireProjectKey(request as never, reply as never);
     expect(reply.calls.code).toBeUndefined();
     expect(request.project).toEqual(project);
+  });
+});
+
+describe("requireInternalKey", () => {
+  it("rejects with 401 when the internal-key header is missing", async () => {
+    const request = { headers: {} } as never;
+    const reply = fakeReply();
+    await requireInternalKey(request, reply as never);
+    expect(reply.calls.code).toBe(401);
+    expect(reply.calls.body).toEqual({ error: "invalid_internal_key" });
+  });
+
+  it("rejects with 401 when the internal-key header does not match", async () => {
+    const request = { headers: { "x-dp-internal-key": "wrong-key" } } as never;
+    const reply = fakeReply();
+    await requireInternalKey(request, reply as never);
+    expect(reply.calls.code).toBe(401);
+    expect(reply.calls.body).toEqual({ error: "invalid_internal_key" });
+  });
+
+  it("lets the request through (no reply sent) when the internal key matches", async () => {
+    const request = { headers: { "x-dp-internal-key": REAL_INTERNAL_KEY } } as never;
+    const reply = fakeReply();
+    await requireInternalKey(request, reply as never);
+    expect(reply.calls.code).toBeUndefined();
+    expect(reply.calls.body).toBeUndefined();
   });
 });

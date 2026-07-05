@@ -32,11 +32,36 @@ export function ProjectSettingsForm({
   const [minHours, setMinHours] = useState(String(verificationMinHours ?? ""));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [copied, setCopied] = useState(false);
+  const [currentApiKey, setCurrentApiKey] = useState(apiKey);
+  const [rotateStatus, setRotateStatus] = useState<"idle" | "rotating" | "error">("idle");
 
   async function handleCopyKey() {
-    await navigator.clipboard.writeText(apiKey);
+    await navigator.clipboard.writeText(currentApiKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
+  }
+
+  async function handleRotateKey() {
+    if (
+      !window.confirm(
+        "Rotate this project's API key? The old key stops working immediately — any SDK deployments using it will need the new key."
+      )
+    ) {
+      return;
+    }
+    setRotateStatus("rotating");
+    try {
+      const response = await fetch(`/api/projects/${projectId}/rotate-key`, { method: "POST" });
+      if (!response.ok) {
+        setRotateStatus("error");
+        return;
+      }
+      const body = (await response.json()) as { apiKey: string };
+      setCurrentApiKey(body.apiKey);
+      setRotateStatus("idle");
+    } catch {
+      setRotateStatus("error");
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -73,7 +98,7 @@ export function ProjectSettingsForm({
         <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Project API key</span>
         <div className="flex items-center gap-2">
           <code className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300">
-            {apiKey}
+            {currentApiKey}
           </code>
           <button
             type="button"
@@ -83,7 +108,21 @@ export function ProjectSettingsForm({
           >
             {copied ? "Copied!" : "Copy"}
           </button>
+          <button
+            type="button"
+            onClick={handleRotateKey}
+            disabled={rotateStatus === "rotating"}
+            data-testid="rotate-api-key"
+            className="rounded-lg border border-red-300 px-2.5 py-2 text-xs font-medium text-red-600
+              hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50
+              dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/20"
+          >
+            {rotateStatus === "rotating" ? "Rotating…" : "Rotate"}
+          </button>
         </div>
+        {rotateStatus === "error" && (
+          <span className="text-sm text-red-600 dark:text-red-400">Failed to rotate key.</span>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">

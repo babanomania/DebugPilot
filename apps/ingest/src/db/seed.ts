@@ -1,8 +1,12 @@
-import { randomBytes } from "node:crypto";
 import { db, sql } from "./client.js";
 import { projects } from "./schema.js";
 
-const DEMO_API_KEY = process.env.DEMO_PROJECT_API_KEY ?? `dp_live_${randomBytes(16).toString("hex")}`;
+// Fixed, not random: apps/demo/src/main.tsx and apps/agent/fixtures/*.json both
+// hardcode this key already, so a fresh clone's first `db:seed` run has to
+// produce the same key those already assume, or the demo app's SDK simply
+// won't authenticate against a freshly seeded project. Override via
+// DEMO_PROJECT_API_KEY only if you need a non-default key for some reason.
+const DEMO_API_KEY = process.env.DEMO_PROJECT_API_KEY ?? "dp_live_demo123";
 
 const [project] = await db
   .insert(projects)

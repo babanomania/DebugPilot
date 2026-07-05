@@ -55,5 +55,6 @@ export async function requireInternalKey(
   const key = request.headers["x-dp-internal-key"];
   if (typeof key !== "string" || key.length === 0 || key !== env.internalApiKey) {
     await reply.code(401).send({ error: "invalid_internal_key" });
+    return;
   }
 }

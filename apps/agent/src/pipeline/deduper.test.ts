@@ -166,6 +166,25 @@ describe("attachOrCreateIssue", () => {
     expect(issue?.state).toBe("fix_pending");
   });
 
+  it("is idempotent under a retried job for the same report (PLAN.md §7.2: agent crash mid-graph)", async () => {
+    const reportId = await insertReport();
+    const signature = `sig-${randomUUID()}`;
+
+    const first = await attachOrCreateIssue({ reportId, projectId, signature });
+    // Simulates BullMQ redelivering the same job after a crash — dedup reruns
+    // from scratch for the identical reportId.
+    const retried = await attachOrCreateIssue({ reportId, projectId, signature });
+
+    expect(retried.issueId).toBe(first.issueId);
+    expect(retried.isNewIssue).toBe(false); // the issue already exists on the retry
+
+    const issueRows = await db.select().from(issues).where(eq(issues.projectId, projectId));
+    expect(issueRows).toHaveLength(1); // no duplicate issue created
+
+    const links = await db.select().from(issueReports).where(eq(issueReports.reportId, reportId));
+    expect(links).toHaveLength(1); // no duplicate issueReports attachment
+  });
+
   it("does not reopen an open issue even if it happens to have a stray fixVersion", async () => {
     const signature = `sig-${randomUUID()}`;
     const reportA = await insertReport();

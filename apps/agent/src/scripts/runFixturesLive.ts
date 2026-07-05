@@ -15,6 +15,18 @@ import { runTriagePipeline } from "../pipeline/graph.js";
  * CLAUDE.md package-boundary rule in section 2).
  */
 async function main(): Promise<void> {
+  try {
+    await runFixtures();
+  } finally {
+    // Must run even on failure — an uncaught throw here previously left the
+    // process hanging indefinitely at 0% CPU instead of exiting, since
+    // main().catch() below swallows the error but postgres.js's open pool
+    // connections keep the event loop alive with nothing left to do.
+    await sql.end();
+  }
+}
+
+async function runFixtures(): Promise<void> {
   const [project] = await db
     .insert(projects)
     .values({ name: `agent-live-${randomUUID()}`, apiKey: `key-${randomUUID()}` })
@@ -72,8 +84,6 @@ async function main(): Promise<void> {
   }
   await db.delete(reports).where(eq(reports.projectId, projectId));
   await db.delete(projects).where(eq(projects.id, projectId));
-
-  await sql.end();
 }
 
 main().catch((error: unknown) => {

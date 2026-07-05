@@ -39,7 +39,11 @@ export async function attachOrCreateIssue(input: DeduperInput): Promise<DeduperR
     if (!created) {
       throw new Error("failed to create issue");
     }
-    await db.insert(issueReports).values({ issueId: created.id, reportId });
+    // onConflictDoNothing on issueReports.reportId (unique): makes a retried
+    // triage job idempotent (PLAN.md §7.2, agent crash mid-graph) — if this
+    // report was already attached by an earlier attempt, the retry's insert
+    // is a no-op instead of creating a duplicate attachment.
+    await db.insert(issueReports).values({ issueId: created.id, reportId }).onConflictDoNothing();
     return { issueId: created.id, isNewIssue: true, regression: false };
   }
 
@@ -57,7 +61,7 @@ export async function attachOrCreateIssue(input: DeduperInput): Promise<DeduperR
       .where(eq(issues.id, existing.id));
   }
 
-  await db.insert(issueReports).values({ issueId: existing.id, reportId });
+  await db.insert(issueReports).values({ issueId: existing.id, reportId }).onConflictDoNothing();
 
   return { issueId: existing.id, isNewIssue: false, regression };
 }

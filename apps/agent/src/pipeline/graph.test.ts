@@ -25,10 +25,14 @@ const { runTriagePipeline } = await import("./graph.js");
 let projectId: string;
 const createdProjectIds: string[] = [];
 
-async function createProject(): Promise<string> {
+async function createProject(overrides: { slackWebhookUrl?: string } = {}): Promise<string> {
   const [project] = await db
     .insert(projects)
-    .values({ name: `golden-path-${randomUUID()}`, apiKey: `key-${randomUUID()}` })
+    .values({
+      name: `golden-path-${randomUUID()}`,
+      apiKey: `key-${randomUUID()}`,
+      slackWebhookUrl: overrides.slackWebhookUrl
+    })
     .returning();
   createdProjectIds.push(project!.id);
   return project!.id;
@@ -160,6 +164,31 @@ describe("golden-path pipeline (bug=500)", () => {
       .from(issueReports)
       .where(eq(issueReports.issueId, first.issueId));
     expect(links).toHaveLength(2);
+  });
+});
+
+describe("Slack notification failures don't fail the pipeline", () => {
+  it("still persists the triaged issue when the project's Slack webhook is unreachable", async () => {
+    projectId = await createProject({ slackWebhookUrl: "http://127.0.0.1:1/unreachable" });
+
+    mockTriagerAndReporterOnce({
+      layer: "backend",
+      severity: "high",
+      summary: "Submitting the application fails with a 500 from /api/submit.",
+      steps: [{ step: 1, description: "Submit the application.", timelineLine: 3 }]
+    });
+
+    const reportId = await insertReportFromFixture("bug-500");
+    // Must not throw even though the Slack webhook is dead — this is exactly
+    // the "agent crash mid-graph" class of failure PLAN.md §7.2 cares about:
+    // a broken notification side-channel must never discard already-persisted
+    // triage work or fail the whole job.
+    const result = await runTriagePipeline(reportId);
+
+    expect(result.isNewIssue).toBe(true);
+    const [issue] = await db.select().from(issues).where(eq(issues.id, result.issueId));
+    expect(issue?.state).toBe("triaged");
+    expect(issue?.summary).toBe("Submitting the application fails with a 500 from /api/submit.");
   });
 });
 

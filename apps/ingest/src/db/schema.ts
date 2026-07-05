@@ -98,8 +98,14 @@ export const issueReports = pgTable("issue_reports", {
   issueId: uuid("issue_id")
     .notNull()
     .references(() => issues.id),
+  // Unique, not just indexed: a report belongs to exactly one issue in this
+  // dedup model, and this is the idempotency key that makes a retried triage
+  // job (PLAN.md §7.2: agent crash mid-graph) safe to re-run — the deduper's
+  // insert uses onConflictDoNothing() against this constraint so a retry
+  // never attaches the same report to an issue twice.
   reportId: uuid("report_id")
     .notNull()
+    .unique()
     .references(() => reports.id),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

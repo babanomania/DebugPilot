@@ -1,5 +1,7 @@
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -26,8 +28,15 @@ import { DebugOverlay } from "./DebugOverlay.js";
 import { TriggerDebouncer } from "./debounce.js";
 import { uploadReport } from "./upload/uploadReport.js";
 import { sendHeartbeat } from "./upload/heartbeat.js";
-import { DefaultConsentPrompt } from "./consent/DefaultConsentPrompt.js";
-import { ReportSentToast } from "./consent/ReportSentToast.js";
+// Lazy-loaded (PLAN.md §7.1): most sessions never trigger an error, so the
+// default consent card / toast markup shouldn't cost bytes on the initial
+// parse. Only downloaded the moment a prompt actually needs to render.
+const DefaultConsentPrompt = lazy(() =>
+  import("./consent/DefaultConsentPrompt.js").then((m) => ({ default: m.DefaultConsentPrompt }))
+);
+const ReportSentToast = lazy(() =>
+  import("./consent/ReportSentToast.js").then((m) => ({ default: m.ReportSentToast }))
+);
 import {
   DEFAULT_BUFFER_SECONDS,
   DEFAULT_CONSENT_MODE,
@@ -77,13 +86,15 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
     endpoint: props.endpoint,
     projectKey: props.projectKey,
     appVersion: props.appVersion,
-    onReportCreated: props.onReportCreated
+    onReportCreated: props.onReportCreated,
+    debug: props.debug
   });
   uploadOptionsRef.current = {
     endpoint: props.endpoint,
     projectKey: props.projectKey,
     appVersion: props.appVersion,
-    onReportCreated: props.onReportCreated
+    onReportCreated: props.onReportCreated,
+    debug: props.debug
   };
 
   const networkBufferRef = useRef<RingBuffer<NetworkEntry>>();
@@ -157,7 +168,13 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
         setSentToastReportId(reportId);
       }
     } catch (err) {
-      console.warn("[DebugPilot] report upload failed:", err);
+      // Degrade silently by default (PLAN.md §7.2: ingest down shouldn't spam
+      // the host app's console) — uploadReport already retries transient
+      // failures internally, so anything reaching here survived those retries
+      // and genuinely couldn't be delivered. Only surface it in debug mode.
+      if (options.debug) {
+        console.warn("[DebugPilot] report upload failed:", err);
+      }
     }
   }, []);
 
@@ -372,11 +389,15 @@ export function DebugPilotProvider(props: DebugPilotProviderProps) {
           PromptComponent ? (
             <PromptComponent onAccept={handleAcceptPrompt} onDecline={handleDeclinePrompt} />
           ) : (
-            <DefaultConsentPrompt onAccept={handleAcceptPrompt} onDecline={handleDeclinePrompt} />
+            <Suspense fallback={null}>
+              <DefaultConsentPrompt onAccept={handleAcceptPrompt} onDecline={handleDeclinePrompt} />
+            </Suspense>
           )
         ) : null}
         {sentToastReportId && !PromptComponent ? (
-          <ReportSentToast reportId={sentToastReportId} onDismiss={() => setSentToastReportId(null)} />
+          <Suspense fallback={null}>
+            <ReportSentToast reportId={sentToastReportId} onDismiss={() => setSentToastReportId(null)} />
+          </Suspense>
         ) : null}
       </DebugPilotInternalContext.Provider>
     </DebugPilotContext.Provider>

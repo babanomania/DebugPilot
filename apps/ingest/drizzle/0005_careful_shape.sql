@@ -1,0 +1,1 @@
+ALTER TABLE "issue_reports" ADD CONSTRAINT "issue_reports_report_id_unique" UNIQUE("report_id");

@@ -154,7 +154,18 @@ async function persistAndRouteNode(state: PipelineStateType): Promise<Partial<Pi
         reportId: state.regression ? state.reportId : undefined
       };
       const settings = await fetchProjectSettings(state.report.projectId);
-      await sendSlackNotification(notification, settings.slackWebhookUrl);
+      try {
+        await sendSlackNotification(notification, settings.slackWebhookUrl);
+      } catch (err) {
+        // Slack is a notification side-channel (CLAUDE.md §7: "v1 ships Slack
+        // only"), not the core deliverable — a dead/misconfigured webhook must
+        // never fail the whole triage job when the issue itself (layer,
+        // severity, summary, repro steps, scripts, all already persisted
+        // above) triaged successfully. Otherwise a bad webhook URL would keep
+        // failing this job on every BullMQ retry forever, discarding real,
+        // already-completed work.
+        console.error(`Slack notification failed for issue ${state.issueId}:`, err);
+      }
     }
 
     return {};

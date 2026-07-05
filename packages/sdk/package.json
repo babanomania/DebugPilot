@@ -27,6 +27,7 @@
   },
   "//rrweb": "Decided in CLAUDE.md's tech stack table (record-only, lazy-loaded). Dynamically imported in replayBuffer.ts and marked external in tsup.config.ts + size-limit's ignore list, so it never lands in dist/index.js or counts against the 30kB core budget — cost is paid by the consuming app's bundler only once replay capture actually starts.",
   "//fflate": "Decided in CLAUDE.md's tech stack table (gzip in a Web Worker, never on the main thread). Only imported by upload/gzip.worker.ts, a separate tsup entry (dist/gzip.worker.js) — never imported by index.ts, so it doesn't land in the core bundle that size-limit measures. ~8kB min, paid by the worker chunk only when an upload actually happens.",
+  "//consent-ui": "DefaultConsentPrompt and ReportSentToast (PLAN.md §7.1) are React.lazy()-wrapped in context.tsx, not statically imported. tsup/esbuild code-splits these into their own chunk files in the ESM build (dist/DefaultConsentPrompt-*.js, dist/ReportSentToast-*.js); a consuming bundler only fetches them once an error trigger actually fires, never on initial page load. Measured core size as of Phase 7: 8.45 kB brotli (28% of the 30kB budget), vs 8.26 kB before lazy-loading — the split's own chunk-loader boilerplate costs slightly more than these two small components did inline, so this isn't a size-limit win; the point is deferring the extra network fetch + parse to the (rare) error path, not the size-limit number itself.",
   "dependencies": {
     "@debugpilot/masking": "workspace:*",
     "@debugpilot/shared": "workspace:*",

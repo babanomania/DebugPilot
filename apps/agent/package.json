@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests",
     "agent:live": "tsx src/scripts/runFixturesLive.ts",
     "verify:fixes": "tsx src/scripts/runVerificationSweep.ts",
+    "seed:demo": "tsx src/scripts/seedDemoIssues.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src"
   },

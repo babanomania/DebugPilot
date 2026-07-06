@@ -1,5 +1,7 @@
 # DebugPilot
 
+![DebugPilot architecture](marketing/hero.png)
+
 **The bug report that has its life together.** Consent-based bug capture and AI triage for React apps — it records what actually happened (with the user's permission), writes its own repro steps, drafts its own regression test, and refuses to call anything "fixed" until production agrees.
 
 You know the ticket. Title: "Broken 🙃". Description: a screenshot of a screenshot. Steps to reproduce: "idk, it just happens sometimes." Three Slack threads and one stand-up later, someone finally reproduces it, ships a fix, closes the ticket — and it quietly breaks again two weeks later, because nobody was watching.
